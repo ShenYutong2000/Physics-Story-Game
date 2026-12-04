@@ -41,6 +41,17 @@ func _process(delta: float) -> void:
 	moth.modulate = Color.WHITE
 
 
+func look_at_book() -> void:
+	look_toward(kath.global_position.x)
+
+
+func look_toward(world_x: float) -> void:
+	moth.flip_h = global_position.x > world_x
+	var glance := create_tween()
+	glance.tween_property(moth, "rotation", 0.10, 0.22)
+	glance.tween_property(moth, "rotation", 0.0, 0.38)
+
+
 func react_to(world_x: float, world_y: float) -> void:
 	reaction_x = world_x
 	reaction_y = world_y

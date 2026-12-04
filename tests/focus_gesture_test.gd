@@ -3,7 +3,7 @@ extends "res://tests/support/story_test.gd"
 ## same result; nothing is lost by letting go early; the door only latches when
 ## the bolt is carried home.
 
-const BOLT := Vector2(700, 600)
+const BOLT := Vector2(635, 514)
 
 
 func _run() -> void:
@@ -24,13 +24,13 @@ func _run() -> void:
 		return
 
 	# A small pull only strains the stiff bolt.
-	await _drag_on(hall, BOLT, BOLT + Vector2(8, 0))
+	await _drag_on(hall, BOLT, BOLT + Vector2(3, 0))
 	if focus.gesture.progress != 0.0 or not focus.gesture.stuck or state.flags.get("hint_slide_seen", false):
 		_fail("The bolt moved inside its stiff zone.")
 		return
 
 	# Pull past the stiffness and half way, then let go: it stays where the hand left it.
-	await _drag_on(hall, BOLT, BOLT + Vector2(57, 0))
+	await _drag_on(hall, BOLT, BOLT + Vector2(179, 0))
 	var half: float = focus.gesture.progress
 	if focus.gesture.stuck or absf(half - 0.5) > 0.06 or state.flags.get("hall_door_latched", false):
 		_fail("Half a drag gave progress %.2f or latched the door early." % half)
@@ -42,8 +42,8 @@ func _run() -> void:
 	if hall.door_bolt_world.progress <= 0.05:
 		_fail("The room-scale bolt did not follow the hand.")
 		return
-	if not focus.light_gap.visible or focus.light_gap.size.x <= 0.5 or focus.light_gap.size.x >= 6.0:
-		_fail("The light at the door's edge did not narrow with the bolt (width %.1f)." % focus.light_gap.size.x)
+	if not is_equal_approx(focus.night_lock.position_on_track, half) or focus.night_lock.extension != 0.0:
+		_fail("The selector and spring tongue moved out of sequence.")
 		return
 
 	# Leaving now changes nothing; the bolt is loose again on the next visit.
@@ -56,7 +56,7 @@ func _run() -> void:
 	# Finish with the mouse. Once free, the bolt is no longer stiff in this visit.
 	hall._inspect(hall.archive_door)
 	await create_timer(FOCUS_IN).timeout
-	await _drag_on(hall, BOLT, BOLT + Vector2(110, 0))
+	await _drag_on(hall, BOLT, BOLT + Vector2(366, 0))
 	await create_timer(0.2).timeout
 	if not state.flags.get("hall_door_latched", false) or not focus.completed or not hall.door_bolt_world.secured:
 		_fail("A full drag did not latch the door in both views.")
@@ -64,11 +64,11 @@ func _run() -> void:
 	if state.has_note(&"archive-door"):
 		_fail("The door alone completed the combined door-and-window check.")
 		return
-	if focus.light_gap.visible:
-		_fail("Light still showed at the edge of a latched door.")
+	if focus.night_lock.extension < 0.999 or focus.night_lock.position_on_track != 1.0:
+		_fail("Night lock did not seat in its keeper.")
 		return
 	await create_timer(0.5).timeout
-	if hall.ui.caption_text.text != "That should hold. The wind loves finding little gaps." or not hall.ui.caption_panel.visible or hall.mode != &"focus":
+	if hall.ui.caption_text.text != hall.Lines.text("D03") or not hall.ui.caption_panel.visible or hall.mode != &"focus":
 		_fail("Kath's line did not follow the latch inside the close shot.")
 		return
 	# A latched door no longer knocks in the draught.
@@ -120,4 +120,4 @@ func _run() -> void:
 		return
 	hall.queue_free()
 	await process_frame
-	_pass("stiff start, drag, early release, cancel, mouse and keyboard completion, light gap, rattle, caption")
+	_pass("stiff start, drag, early release, cancel, mouse and keyboard completion, night tongue, rattle, caption")

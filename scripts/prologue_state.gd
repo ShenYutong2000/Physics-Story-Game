@@ -1,7 +1,9 @@
 extends Node
 ## Story state, single-slot checkpoints, and first-play timing.
 
-const HALL_NOTE_IDS := [&"archive-door", &"clock-housing", &"duty-keys"]
+# The old combined openings note plus the clock still proves a complete round.
+const HALL_NOTE_IDS := [&"archive-door", &"clock-housing"]
+const ROUND_NAMES := ["Secure the Door", "Fasten the High Window", "Wind the Old Clock"]
 const CASTLE_POSE_ORDER := [&"upright", &"tilted", &"inverted", &"restored"]
 const CASTLE_POSE_ANGLES_DEGREES := {
 	&"upright": 0.0,
@@ -84,6 +86,7 @@ func _input(event: InputEvent) -> void:
 func start_new_game() -> void:
 	notes.clear()
 	flags.clear()
+	flags["hall_checklist_discovered"] = false
 	pending_spawn_tag = &""
 	castle_pose = &"upright"
 	play_seconds = 0.0
@@ -108,9 +111,14 @@ func resume_checkpoint() -> bool:
 		return false
 	var restored_notes: Array[Dictionary] = []
 	for entry in saved["notes"]:
+		# Retire the separate engraved-cover page without disturbing other pages or winding progress.
+		if entry["id"] == "clock-inner-cover":
+			continue
 		restored_notes.append({"id": StringName(entry["id"]), "title": entry["title"], "body": entry["body"]})
 	notes = restored_notes
 	flags = saved["flags"].duplicate(true)
+	flags.erase("hall_clock_cover_open")
+	flags.erase("line_O05")
 	if flags.has("shaft_rescue_phase"):
 		flags["shaft_rescue_phase"] = StringName(flags["shaft_rescue_phase"])
 	castle_pose = StringName(saved["castle_pose"])
@@ -293,16 +301,31 @@ func has_note(note_id: StringName) -> bool:
 	return false
 
 
+func hall_checklist_discovered() -> bool:
+	if flags.has("hall_checklist_discovered"):
+		return bool(flags["hall_checklist_discovered"])
+	for key in ["hall_door_latched", "hall_window_fixed", "hall_clock_wound", "hall_clock_winding_progress", "hall_east_key_sorted", "hall_round_filed", "machine_baseline_recorded"]:
+		if flags.get(key, false):
+			return true
+	for id in HALL_NOTE_IDS:
+		if has_note(id):
+			return true
+	return has_note(&"evening-round-filed") or has_note(&"duty-keys")
+
+
+func hall_task_checks() -> Array[bool]:
+	# Read old checkpoints in place. A key arrangement is history, never a check.
+	var filed: bool = flags.get("hall_round_filed", false) or flags.get("machine_baseline_recorded", false) or has_note(&"evening-round-filed")
+	var openings := filed or has_note(&"archive-door")
+	return [
+		openings or flags.get("hall_door_latched", false),
+		openings or flags.get("hall_window_fixed", false),
+		filed or flags.get("hall_clock_wound", false) or has_note(&"clock-housing"),
+	]
+
+
 func hall_checks_complete() -> bool:
-	# A patrol from the earlier build may already have reached the machine room.
-	if flags.get("machine_baseline_recorded", false):
-		return true
-	if not flags.get("hall_round_filed", false):
-		return false
-	for note_id in HALL_NOTE_IDS:
-		if not has_note(note_id):
-			return false
-	return true
+	return not hall_task_checks().has(false)
 
 
 func weather_phase() -> StringName:

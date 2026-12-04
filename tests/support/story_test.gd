@@ -104,6 +104,17 @@ func _drag_on(room: Node, from: Vector2, to: Vector2, release: bool = true) -> v
 		room._unhandled_input(_mouse_button(to, false))
 
 
+func _push_bucket_right_to_leak(room: Node2D) -> void:
+	var distance: float = room.LEAK_X - (room.kath.position.x + room.push_offset)
+	var frames := ceili(maxf(distance, 0.0) / room.kath.push_speed * Engine.physics_ticks_per_second) + 3
+	Input.action_press("move_right")
+	for _frame in frames:
+		await physics_frame
+		if room.kath.position.x + room.push_offset >= room.LEAK_X:
+			break
+	Input.action_release("move_right")
+
+
 func _open_scene(scene: PackedScene) -> Node:
 	var instance := scene.instantiate()
 	root.add_child(instance)
@@ -112,7 +123,8 @@ func _open_scene(scene: PackedScene) -> Node:
 	return instance
 
 
-func _new_hall() -> Node2D:
+func _new_hall(discovered: bool = true) -> Node2D:
+	state.flags["hall_checklist_discovered"] = discovered
 	var hall: Node2D = await _open_scene(HALL_SCENE)
 	if hall.mode == &"dialogue":
 		hall._close_dialogue(false)
@@ -145,3 +157,10 @@ func _capture(label: String) -> bool:
 			_fail("Could not save review capture: " + path)
 			return false
 	return true
+
+
+## The first deliberate press changes distance and consumes its release.
+func _approach_clock(hall: Node2D) -> void:
+	hall._unhandled_input(_key(KEY_E))
+	hall._unhandled_input(_release(KEY_E))
+	await create_timer(0.55).timeout

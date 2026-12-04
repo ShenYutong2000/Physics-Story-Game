@@ -35,8 +35,9 @@ func _run() -> void:
 		return
 	if not await _capture("weather-hall-prestorm"):
 		return
+	state.flags["hall_checklist_discovered"] = true
 	var objective: Dictionary = StoryGuide.current(state)
-	if not StoryGuide.hint_text(state, objective, 3, HALL_PATH, 120.0).contains("slide its bolt"):
+	if not StoryGuide.hint_text(state, objective, 3, HALL_PATH, 120.0).contains("sun to the moon"):
 		_fail("The patrol hint does not name the door operation.")
 		return
 	state.flags["hall_door_latched"] = true
@@ -50,14 +51,9 @@ func _run() -> void:
 		return
 	state.flags["hall_clock_wound"] = true
 	state.add_note_once(&"clock-housing", "Hall clock", "Wound")
-	if not StoryGuide.hint_text(state, objective, 3, HALL_PATH, 1370.0).contains("east service key"):
-		_fail("The key hint omitted the exact key.")
-		return
-	state.flags["hall_east_key_sorted"] = true
-	state.add_note_once(&"duty-keys", "Duty keys", "Sorted")
 	objective = StoryGuide.current(state)
-	if not StoryGuide.hint_text(state, objective, 3, HALL_PATH, 1212.0).contains("ROUND FILED"):
-		_fail("The filed-round hint omitted the stamp.")
+	if objective["id"] != "baseline":
+		_fail("Three checks did not direct Kath to the machine room.")
 		return
 	state.flags["hall_round_filed"] = true
 	state.add_note_once(&"evening-round-filed", "Evening round filed", "Stamped")
@@ -66,12 +62,13 @@ func _run() -> void:
 		return
 	state.persistence_enabled = true
 	hall._on_exit_requested(MACHINE_PATH, "from-hall")
-	await process_frame
+	await create_timer(0.4).timeout
 	var room: Node2D = current_scene
 	if room.name != "MachineRoom" or state.weather_phase() != &"rain" or room.rain_streaks.strength < 0.2:
 		_fail("Rain did not start when Kath entered the machine room.")
 		return
 	room._on_exit_requested(HALL_PATH, "from-machine-room")
+	await process_frame
 	await process_frame
 	hall = current_scene
 	if state.weather_phase() != &"rain" or state.flags.get("hall_rain_heavy", false) or state.flags.get("hall_return_cue_seen", false) or hall.rain_streaks.strength >= 0.5:
@@ -82,15 +79,21 @@ func _run() -> void:
 	if not await _capture("weather-hall-early-return"):
 		return
 	hall._on_exit_requested(MACHINE_PATH, "from-hall")
-	await process_frame
+	await create_timer(0.4).timeout
 	room = current_scene
 	state.flags["machine_baseline_recorded"] = true
 	state.add_note_once(&"machine-reading", "Machine reading", "Still below red")
 	room._on_exit_requested(HALL_PATH, "from-machine-room")
 	await process_frame
+	await process_frame
 	hall = current_scene
+	await create_timer(0.6).timeout
 	if state.weather_phase() != &"heavy" or not state.flags.get("hall_return_cue_seen", false) or hall.rain_streaks.strength < 0.99:
 		_fail("The recorded reading did not lead to the heavier storm and roof-drip cue.")
+		return
+	if hall.ui.caption_text.get_theme_font("font") != hall.ui.PROLOGUE_CAPTION_FONT \
+		or hall.ui.caption_text.get_theme_font_size("font_size") != 33 or hall.ui.caption_panel.size.x != 1080.0:
+		_fail("The S02 return cue did not use the shared prologue caption style.")
 		return
 	hall._close_dialogue(false)
 	hall.kath.position.x = 760.0
@@ -98,7 +101,7 @@ func _run() -> void:
 		return
 	hall._set_mode(&"journal")
 	hall._show_journal()
-	if not hall.ui.journal_progress.text.contains("CURRENT TASK PAGE  Blank") or not hall.ui.journal_progress.text.contains("ARCHIVE  Checked round") or not hall.ui.journal_progress.text.contains("WEATHER  Heavy rain"):
+	if not hall.personal_notebook.tasks.all(func(done: bool) -> bool: return done) or state.weather_phase() != &"heavy":
 		_fail("The journal lost the filed page or weather sequence.")
 		return
 	hall._close_overlay()
@@ -114,7 +117,7 @@ func _run() -> void:
 		return
 	await process_frame
 	hall = current_scene
-	if state.weather_phase() != &"heavy" or not hall.round_book_world.filed or state.notes.size() != note_count or hall.mode == &"dialogue":
+	if state.weather_phase() != &"heavy" or not state.flags.get("hall_round_filed", false) or state.notes.size() != note_count or hall.mode == &"dialogue":
 		_fail("Reloading lost the weather, filed book, or one-shot cue state.")
 		return
 	state.flags["dawn_reached"] = true

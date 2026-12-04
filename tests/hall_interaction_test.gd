@@ -9,6 +9,7 @@ func _run() -> void:
 		test_state.name = "PrologueState"
 		test_state.set_script(load("res://scripts/prologue_state.gd"))
 		root.add_child(test_state)
+	state.flags["hall_checklist_discovered"] = true
 	var hall: Node2D = HALL.instantiate()
 	root.add_child(hall)
 	current_scene = hall
@@ -38,17 +39,31 @@ func _run() -> void:
 		_fail("A physical distant E press opened an inspection.")
 		return
 	if hall.nearest_hotspot(967.0).interaction_id != &"clock-housing" \
-		or hall.nearest_hotspot(1080.0).interaction_id != &"clock-inner-cover" \
-		or hall.nearest_hotspot(1100.0).interaction_id != &"catalogue-card" \
-		or hall.nearest_hotspot(1212.0).interaction_id != &"maintenance-sheet":
+		or hall.nearest_hotspot(1080.0).interaction_id != &"clock-housing" \
+		or hall.nearest_hotspot(1100.0).interaction_id != &"clock-housing" \
+		or hall.nearest_hotspot(318.0).interaction_id != &"emergency-notice":
 		_fail("Overlapping hotspots did not choose the nearest approach point.")
 		return
 	kath.position.x = 120.0
 	await process_frame
-	if not ui.prompt.visible or ui.layer <= 0:
-		_fail("The reachable door has no foreground-safe E prompt.")
+	if ui.prompt.visible or not ui.discovery_markers.is_empty() or not hall.interaction_icon.visible or hall.interaction_icon.kind != &"operate":
+		_fail("The reachable door did not show its hand icon.")
+		return
+	var key_hint: Label = hall.interaction_icon.key_hint
+	if not key_hint.is_visible_in_tree() or key_hint.text != "E  Interact":
+		_fail("The distant E press consumed the first-interaction hint.")
+		return
+	if not is_equal_approx(hall.interaction_icon.texture.get_width() * hall.interaction_icon.scale.x, 55.2) \
+		or not is_equal_approx(hall.interaction_icon.self_modulate.a, 0.85):
+		_fail("The exploration icon was not 120% size at 85% opacity.")
+		return
+	if not await _capture("s01-02-near-door-hand"):
 		return
 	kath.position.x = 760.0
+	hall._process(0.0)
+	if hall.interaction_icon.visible:
+		_fail("The door icon remained after Kath walked away.")
+		return
 	Input.action_press("move_right")
 	for i in 12:
 		await physics_frame
@@ -64,35 +79,47 @@ func _run() -> void:
 
 	# The journal opens empty and every modal stops Kath.
 	hall._unhandled_input(_key(KEY_J))
-	if hall.mode != &"journal" or state.notes.size() != 0 or kath.controls_enabled:
+	hall._unhandled_input(_key(KEY_RIGHT))
+	if hall.mode != &"round_book" or hall.round_book.page_index != 0 or state.notes.size() != 0 or kath.controls_enabled:
 		_fail("Empty journal failed.")
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
+	await create_timer(FOCUS_OUT).timeout
 	if hall.mode != &"roam":
 		_fail("Escape did not close the journal.")
 		return
 
 	# The emergency page can be read before any checks and re-read without another note.
-	kath.position.x = 1212.0
-	await _tap_key(KEY_E)
+	kath.position.x = 318.0
+	hall._process(0.0)
+	if not hall.interaction_icon.visible or hall.interaction_icon.kind != &"observe":
+		_fail("The notice did not show an eye while Kath was in reach.")
+		return
+	if key_hint.text != "E  Observe":
+		_fail("The eye icon did not show the Observe action.")
+		return
+	if not await _capture("s01-03-near-notice-eye"):
+		return
+	hall._unhandled_input(_mouse_button(hall.interaction_icon.position, true))
 	if hall.mode != &"round_book" or not hall.round_book.screen.visible or kath.controls_enabled:
 		_fail("The round book did not open exclusively.")
 		return
-	hall._unhandled_input(_key(KEY_J))
-	if hall.mode != &"round_book" or ui.journal.visible:
-		_fail("Notes opened over the round book.")
-		return
-	hall._unhandled_input(_key(KEY_RIGHT))
 	if state.notes.size() != 1 or state.notes[0]["id"] != &"emergency-procedure":
 		_fail("The early emergency page was not recorded once.")
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
+	hall._process(0.0)
+	if not hall.interaction_icon.visible or not key_hint.is_visible_in_tree():
+		_fail("Clicking an icon consumed the keyboard hint.")
+		return
 	hall._unhandled_input(_key(KEY_J))
-	if hall.mode != &"journal" or not ui.journal_entries.text.contains("Emergency page"):
+	hall._unhandled_input(_key(KEY_RIGHT))
+	if hall.mode != &"round_book" or hall.round_book.records.entry.get("id") != &"emergency-procedure":
 		_fail("The first note did not appear in the journal.")
 		return
 	hall._unhandled_input(_key(KEY_J))
+	await create_timer(FOCUS_OUT).timeout
 	hall._inspect(hall.nearest_hotspot(kath.position.x))
 	hall._unhandled_input(_key(KEY_RIGHT))
 	hall._unhandled_input(_key(KEY_ESCAPE))
@@ -104,12 +131,14 @@ func _run() -> void:
 	kath.position.x = 967.0
 	hall._inspect(hall.nearest_hotspot(kath.position.x))
 	await process_frame
+	await process_frame
 	if not wick.flying or wick.reaction_time <= 0.0:
 		_fail("Wick did not react to the clock.")
 		return
 	await create_timer(FOCUS_IN).timeout
+	await _approach_clock(hall)
 	hall._unhandled_input(_key(KEY_E))
-	hall._process(0.55)
+	hall._process(1.7)
 	var released_e := _key(KEY_E)
 	released_e.pressed = false
 	hall._unhandled_input(released_e)
@@ -120,8 +149,9 @@ func _run() -> void:
 	await create_timer(FOCUS_OUT).timeout
 	hall._inspect(hall.nearest_hotspot(kath.position.x))
 	await create_timer(FOCUS_IN).timeout
+	await _approach_clock(hall)
 	hall._unhandled_input(_key(KEY_E))
-	hall._process(0.5)
+	hall._process(1.7)
 	hall._unhandled_input(released_e)
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
@@ -139,7 +169,7 @@ func _run() -> void:
 	hall._secure_door_bolt()
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
-	if hall.mode != &"roam" or ui.caption_text.text != "That should hold. The wind loves finding little gaps.":
+	if hall.mode != &"roam" or ui.caption_text.text != hall.Lines.text("D03"):
 		_fail("Completing and leaving the door close-up did not leave Kath free with her line.")
 		return
 	if state.notes.size() != 2 or hall.mode != &"roam":
@@ -148,35 +178,19 @@ func _run() -> void:
 	kath.position.x = 476.0
 	hall._inspect(hall.nearest_hotspot(kath.position.x))
 	await create_timer(FOCUS_IN).timeout
+	if ui.caption_panel.visible and ui.caption_text.text == hall.Lines.text("D03"):
+		_fail("The door remark followed Kath into the window close-up.")
+		return
 	hall._fix_window_catch()
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
 	hall._advance_dialogue()
-	if state.notes.size() != 3 or state.notes[2]["id"] != &"archive-door" \
-		or hall.completion_played or hall.mode != &"roam":
-		_fail("The door-and-window check should wait for the duty keys and filing.")
+	if state.notes[2]["id"] != &"archive-door" or not hall.completion_played:
+		_fail("The last of door, window and clock should file the round immediately.")
 		return
-	kath.position.x = 1370.0
-	hall._inspect(hall.nearest_hotspot(kath.position.x))
-	await create_timer(FOCUS_IN).timeout
-	hall._sort_duty_key()
-	hall._unhandled_input(_key(KEY_ESCAPE))
-	await create_timer(FOCUS_OUT).timeout
-	hall._advance_dialogue()
-	if state.notes.size() != 4 or state.notes[3]["id"] != &"duty-keys" or hall.completion_played:
-		_fail("Sorting the duty keys did not leave the stamp as the final action.")
+	if state.notes.size() != 4 or not state.hall_checks_complete() or hall.mode != &"roam":
+		_fail("The last check did not finish the round in place.")
 		return
-	kath.position.x = 1212.0
-	hall._inspect(hall.nearest_hotspot(kath.position.x))
-	hall._unhandled_input(_key(KEY_E))
-	await create_timer(1.2).timeout
-	hall._unhandled_input(_key(KEY_ESCAPE))
-	await create_timer(FOCUS_OUT).timeout
-	if state.notes.size() != 5 or state.notes[4]["id"] != &"evening-round-filed" \
-		or not hall.completion_played or hall.mode != &"dialogue":
-		_fail("Filing the completed round did not trigger the final line once.")
-		return
-	hall._advance_dialogue()
 	kath.position.x = 967.0
 	hall._inspect(hall.nearest_hotspot(kath.position.x))
 	await create_timer(FOCUS_IN).timeout
@@ -185,7 +199,7 @@ func _run() -> void:
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
-	if state.notes.size() != 5 or hall.mode != &"roam":
+	if state.notes.size() != 4 or hall.mode != &"roam":
 		_fail("Repeating the final inspection replayed completion or duplicated notes (mode=%s, notes=%d)." % [hall.mode, state.notes.size()])
 		return
 

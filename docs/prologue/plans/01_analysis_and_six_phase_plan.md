@@ -1,5 +1,11 @@
 # 序章 v1.3 迭代：工程分析与实施计划（修订版 · S01 混合式交互）
 
+## 当前进度与阅读说明（2026-11-21）
+
+用户已通过 S01 和新版地下机房 2b。后续按 Phase 3 的 3a 接水、3b 观察、3c 四格草图与木盒分别验收。本轮衔接并复验 3a，已有实现与实际结果见 HANDOFF；下文工程差异为制定计划时的历史快照。
+
+场景空间以用户确认的剖面图为准。开场所在 library_hall 是顶层书库一层，upper_stacks 是其二层漏水区，machine_room 在地下。入口与楼层描述按此理解。
+
 ## Context
 
 工程 `E:\Project-Physics-Game\Physics-Story-Game`（Godot 4.7.2，GL Compatibility，分支 `dev/kathleens/improveS01`，工作区仅 `docs/prologue/` 未跟踪）已经是一个能从序章玩到第一章结尾的原型。本次按 v1.3 脚本迭代序章 S01–S06，**在现有代码上改，不重建**。本轮只修订计划，不改代码。
@@ -279,7 +285,7 @@ If the upper needle crosses the red line:
 
 **Phase 4 · S04 Kath 的房间** — 改 `kath_room.gd`、`scenes/kath_room.tscn`、`hall_ui.gd`。残页对齐（Slide）+ Enter、D23、D24、新旧并排、休息确认 + D25、装包与出门提醒、可选外套/工具包、开场白去掉 Night of Unnaming。测试 T13、T14。
 
-**Phase 5 · S05 警报** — 改 `library_hall.gd`、`machine_room.gd`、`hall_ui.gd`、`scenes/machine_room.tscn`。先静后响 + D26/D27；仪表与基线比较 D28；应急牌；两种顺序 + D29/D30；升降机警示 D31；主动观测 12° D32；事故记录 D33。保持 `incident_complete`、`castle_pose = tilted`、`castle-alarm` 的产出。测试 T15–T18。
+**Phase 5 · S05 警报** — 4b 衔接先静后响 + D26/D27；5a 的仪表与基线比较 + D28；5b 的 HOLD／ISOLATE、可先停机 + D30、维修桥禁行回执 + D31；5c 的主动观测 12° + D32、事故记录 + D33。保持 `incident_complete`、`castle_pose = tilted`、`castle-alarm` 的产出。测试 T15–T18。
 
 **Phase 6 · S06 维修路** — 改 `service_road.gd`、`scenes/service_road.tscn`。路牌/缆线/建筑翼分开观察 D34、并列记录 D35、闸门停顿 + Wick 先飞 + D36、`prologue_complete`。测试 T19、T20。
 

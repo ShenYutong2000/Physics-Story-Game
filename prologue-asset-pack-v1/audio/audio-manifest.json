@@ -112,6 +112,46 @@
     "source": "original procedural synthesis, prototype"
   },
   {
+    "id": "kath-d12",
+    "file": "audio/kath-d12.wav",
+    "duration": 2.344,
+    "loop": false,
+    "description": "Kath's first reaction to the drop beside the books (D12).",
+    "source": "local synthesized English guide voice, Microsoft Zira Desktop"
+  },
+  {
+    "id": "drop-into-bucket",
+    "file": "audio/drop-into-bucket.wav",
+    "duration": 0.5,
+    "loop": false,
+    "description": "Water impact with the short ringing tail of a metal pail.",
+    "source": "original procedural synthesis, prototype"
+  },
+  {
+    "id": "bucket-slide",
+    "file": "audio/bucket-slide.wav",
+    "duration": 0.4,
+    "loop": true,
+    "description": "Soft pail friction that loops only while the bucket moves.",
+    "source": "original procedural synthesis, prototype"
+  },
+  {
+    "id": "duty-key-wood",
+    "file": "audio/duty-key-wood.wav",
+    "duration": 0.19,
+    "loop": false,
+    "description": "Brass key scraping and lifting from the wooden duty tray.",
+    "source": "original procedural synthesis"
+  },
+  {
+    "id": "duty-key-brass",
+    "file": "audio/duty-key-brass.wav",
+    "duration": 0.285,
+    "loop": false,
+    "description": "Short brass contact followed by a fading overtone for the hanging key.",
+    "source": "original procedural synthesis"
+  },
+  {
     "id": "pencil-write",
     "file": "audio/pencil-write.wav",
     "duration": 0.7,

@@ -14,7 +14,7 @@ func _run() -> void:
 		return
 	hall.kath.position.x = 120.0
 	hall._process(0.0)
-	var prompt_before: Vector2 = hall.ui.prompt.position
+	var icon_before: Vector2 = hall.interaction_icon.position
 	if not await _capture("shot-0-hall"):
 		return
 
@@ -31,9 +31,9 @@ func _run() -> void:
 	if camera.zoom.x < 2.0 or focus.transitioning or not focus.shot:
 		_fail("The push-in did not end in a close shot.")
 		return
-	# No frame, no dimming, no captions: only the door, Kath and a faint Esc.
+	# The door and Kath fill the shot, with text kept away from the bolt.
 	if focus.frame.visible or focus.shade.modulate.a > 0.01 or focus.vignette.modulate.a > 0.01 \
-		or focus.detail_label.visible or focus.controls_label.visible or focus.title_label.visible:
+		or focus.detail_label.visible or focus.title_label.visible:
 		_fail("The close shot still looks like a framed pop-up.")
 		return
 	if focus.picture.size != Vector2(1672, 941) or focus.picture.modulate.a < 0.99:
@@ -43,13 +43,19 @@ func _run() -> void:
 	if not focus.figure.visible or focus.figure.modulate.a < 0.9 or absf(hall.kath.position.x - 215.0) > 1.0:
 		_fail("Kath was not brought into the close shot.")
 		return
-	if focus.tip_label.modulate.a < 0.5 or focus.tip_label.text.find("DRAG") == -1:
-		_fail("The first hands-on part did not show its one-time tip.")
+	if hall.interaction_icon.visible or not focus.primary_prompt.visible or not focus.primary_prompt.text.contains("Slide to the moon") \
+		or focus.primary_prompt.get_theme_font_size("font_size") != 26 or not focus.exit_prompt.visible \
+		or focus.primary_prompt.get_theme_color("font_color") != Color.WHITE \
+		or not focus.primary_prompt.get_theme_font("font").resource_path.ends_with("ConnectionII.otf"):
+		_fail("The close shot did not replace the hand with larger operation and exit text.")
 		return
-	if not await _capture("shot-2-over-the-shoulder"):
+	if not await _capture("s01-04-door-close-up-text"):
 		return
 	var figure_x: float = focus.figure.position.x
-	await _hold_on(hall, KEY_E, 0.42)
+	var prompt_at: Vector2 = focus.primary_prompt.get_global_rect().get_center()
+	hall._unhandled_input(_mouse_button(prompt_at, true))
+	await create_timer(0.42).timeout
+	hall._unhandled_input(_mouse_button(prompt_at, false))
 	if focus.figure.position.x <= figure_x + 5.0:
 		_fail("Kath's hand did not travel with the bolt.")
 		return
@@ -69,15 +75,15 @@ func _run() -> void:
 		_fail("Kath did not step back to where she stood.")
 		return
 	hall._process(0.0)
-	if hall.ui.prompt.position != prompt_before:
-		_fail("The E prompt moved after a close shot.")
+	if not hall.interaction_icon.position.is_equal_approx(icon_before):
+		_fail("The door icon moved after a close shot.")
 		return
 
-	# The tip is for the first time only.
+	# Reopening an unfinished action restores the same text.
 	hall._inspect(hall.archive_door)
 	await create_timer(FOCUS_IN + 0.35).timeout
-	if focus.tip_label.modulate.a > 0.01:
-		_fail("The hands-on tip showed a second time.")
+	if hall.interaction_icon.visible or not focus.primary_prompt.visible:
+		_fail("The unfinished bolt lost its operation text after reopening.")
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(0.6).timeout
@@ -91,18 +97,15 @@ func _run() -> void:
 		_fail("Leaving during the push-in left the camera or the window in a wrong state.")
 		return
 
-	# The nameplate is part of the shot: click it, or press Right, to look closer.
+	# The former nameplate position no longer opens a separate close-up.
 	hall._inspect(hall.archive_door)
 	await create_timer(FOCUS_IN).timeout
 	hall._unhandled_input(_mouse_button(Vector2(1340, 600), true))
 	await create_timer(FOCUS_IN).timeout
-	if hall.focus_part != 1 or focus.shot or camera.is_at_rest() or hall.mode != &"focus":
-		_fail("Clicking the nameplate in the shot did not open it.")
-		return
-	hall._unhandled_input(_key(KEY_LEFT))
+	hall._unhandled_input(_key(KEY_RIGHT))
 	await create_timer(FOCUS_IN).timeout
-	if hall.focus_part != 0 or not focus.shot or focus.shade.modulate.a > 0.01:
-		_fail("Returning from the nameplate did not restore the close shot.")
+	if hall.focus_part != 0 or hall.focus_subject != &"door" or not focus.shot or focus.alternate_prompt.visible:
+		_fail("The retired door nameplate could still be opened.")
 		return
 	hall._unhandled_input(_mouse_button(Vector2(800, 400), true, MOUSE_BUTTON_RIGHT))
 	await create_timer(FOCUS_OUT).timeout
@@ -111,4 +114,4 @@ func _run() -> void:
 		return
 	hall.queue_free()
 	await process_frame
-	_pass("rest framing, lead-in, full-screen shot, Kath in frame, tip once, mid-move Esc, exact return, nameplate link")
+	_pass("rest framing, lead-in, full-screen shot, Kath in frame, close-up operation text, mid-move Esc, exact return, retired nameplate controls")

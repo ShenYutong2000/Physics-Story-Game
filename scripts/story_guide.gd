@@ -2,6 +2,8 @@ extends RefCounted
 ## One source for the journal objective and optional, progressively clearer hints.
 ## The current step is derived from saved story evidence; no parallel quest state is saved.
 
+const DampShelf := preload("res://scripts/stacks_damp_shelf.gd")
+
 const FOCUS_SCENES := {
 	"Library Hall": "res://scenes/library_hall.tscn",
 	"Machine Room": "res://scenes/machine_room.tscn",
@@ -18,7 +20,7 @@ const FOCUS_SCENES := {
 # The position in each edge is the exit visible in the scene on the left.
 const ROUTES := {
 	"library_hall": {"machine_room": Vector2(120, 540), "upper_stacks": Vector2(1530, 590)},
-	"machine_room": {"library_hall": Vector2(120, 560), "service_road": Vector2(1540, 570)},
+	"machine_room": {"library_hall": Vector2(104, 573), "service_road": Vector2(1560, 572)},
 	"upper_stacks": {"library_hall": Vector2(500, 480), "kath_room": Vector2(100, 470)},
 	"kath_room": {"upper_stacks": Vector2(100, 560)},
 	"service_road": {"machine_room": Vector2(100, 570), "castle_control_walkway": Vector2(1510, 570)},
@@ -30,14 +32,16 @@ const ROUTES := {
 }
 
 const FOCUS_IDS := {
+	"sketch": &"stacks-sketchbook",
 	"leak": &"stacks-leak", "lamp": &"room-lamp", "compare_page": &"room-notebook",
 	"rest": &"room-bed", "pack": &"room-bag", "return_hall": &"stacks-hall-exit",
-	"baseline": &"machine-reading", "valves": &"machine-reading", "stop": &"emergency-stop",
+	"baseline": &"machine-reading", "compare_alarm": &"machine-reading", "valves": &"normal-controls", "stop": &"emergency-stop", "bridge_warning": &"bridge-warning",
 	"road_gate": &"service-gate", "road_end": &"road-end", "return_test": &"castle-return-console",
 	"ladder_check": &"room-shaft-ladder", "contact_erin": &"shaft-speaking-tube",
 	"inspect_rig": &"shaft-rope-path", "send_tools": &"shaft-winch",
 	"spare_wheel": &"shaft-rope-path", "top_anchor": &"shaft-top-anchor",
 	"lock_empty": &"shaft-lower-dock", "take_rope": &"shaft-long-rope",
+	"notebook": &"personal-book",
 	"rethread": &"shaft-rope-path", "board_erin": &"shaft-speaking-tube",
 	"tension": &"shaft-winch", "check_load": &"shaft-winch",
 	"lower_dock": &"shaft-lower-dock", "help_erin": &"shaft-lower-dock",
@@ -50,35 +54,47 @@ const FOCUS_IDS := {
 
 static func current(state: Node) -> Dictionary:
 	var f: Dictionary = state.flags
+	if not state.hall_checklist_discovered():
+		return _step("notebook", "Find tonight's page", "Library Hall", "Library Hall", "A page is slipping from your notebook.", "Look at the folded corner by your hand.", "Open the notebook and unfold the slip.", [], 1212.0, 510.0)
 	if not state.hall_checks_complete():
-		var checks_done: bool = state.has_note(&"archive-door") and state.has_note(&"clock-housing") and state.has_note(&"duty-keys")
-		if checks_done:
-			return _step("hall", "File the completed evening round", "Library Hall", "Library Hall", "The three checks are complete; the round book is on the duty desk.", "Open the round book beside the key rack to review the three checked tasks.", "Press E on the task page to stamp ROUND FILED. The red tab can also be opened with Left or Right.", [&"archive-door", &"clock-housing", &"duty-keys"], 1212.0, 510.0)
-		return _step("hall", "Complete the evening rounds", "Library Hall", "Library Hall", "Secure the door and high window, wind the clock, and check the duty keys.", "The door is left of the tall window; the clock, round book, and key rack are at the duty desk.", "Use E to fasten each latch and return the east key. Hold E at the clock for about a second.", [&"archive-door", &"clock-housing", &"duty-keys"], 1212.0, 510.0)
+		return _step("hall", "Complete the evening rounds", "Library Hall", "Library Hall", "Set the door for the night, fasten the high window and wind the old clock. Any order will do.", "The door is left of the high window. The clock stands by the desk.", "Slide the lock to the moon, lift the window catch and wind the clock to the worn line.", [&"archive-door", &"clock-housing"], 967.0, 510.0)
 	if not f.get("machine_baseline_recorded", false):
-		return _step("baseline", "Record the machine reading", "Machine Room", "Machine Room", "The instrument has a mark from the last reading.", "Enter through the hall's archive door and find the large gauge.", "Press E at the gauge, compare its pointer with the old mark, then press Enter to record it.", [&"archive-door"], 1136.0, 420.0)
+		return _step("baseline", "Record the castle auxiliary load", "Machine Room", "Machine Room", "The load meter and Castle home window belong to the evening record.", "Go through the door on the left of the hall. In the basement, climb the short steps to the lit workbench.", "Press E at the gauge, compare its pointer with the old mark, move your pencil with Left/Right or drag it, then press Enter to record it.", [&"archive-door"], 1105.0, 393.0)
 	if not f.get("stacks_bucket_moved", false):
-		return _step("leak", "Contain the roof leak", "Upper Stacks", "Upper Stacks", "Listen for the drops above the hall.", "Go to the upper stacks and inspect the split roof seam.", "After examining the leak, stand beneath it and press E to move the bucket.", [&"machine-reading"], 1410.0, 420.0)
+		var bucket_x := clampf(float(f.get("stacks_bucket_x", 430.0)), 430.0, 1530.0)
+		return _step("leak", "Keep the water away from the books", "Upper Stacks", "Upper Stacks", "The water is getting close to the books.", "The bucket starts beside the desk on the left.", "Drag the bucket beneath the drip, or press E to take hold, move it with Left/Right, then press E to set it down.", [&"machine-reading"], bucket_x, 593.0)
 	if not f.get("stacks_page_collected", false):
-		return _step("page", "Reach the unregistered case", "Upper Stacks", "Upper Stacks", "Wick noticed something above the shelves.", "Move the rolling ladder beneath the wooden case and lock its wheels.", "Press E to push and lock the ladder; climb with Up, then press E by the case and Enter to keep the page.", [&"leak-observation"], 1012.0, 365.0)
+		if not f.get("stacks_sketches_done", false) and not f.get("stacks_case_open", false):
+			return _step("sketch", "Record the four observations", "Upper Stacks", "Upper Stacks", "Follow the next drop from the seam to the bucket.", "Press Up or click the eye beside the leak.", "After watching, press R or click Record this drop in the close-up. Place your marks and compare them with the drop. O returns to observation.", [&"leak-observation"], 1410.0, 310.0)
+		if f.get("stacks_case_revealed", false) or f.get("stacks_case_open", false):
+			return _step("page", "Look inside the wooden box", "Upper Stacks", "Upper Stacks", "The box was behind the damp books.", "Roll the ladder to the brass floor plate and lock its wheels.", "Climb to the box and open it. Press Enter to keep the page.", [&"leak-observation"], DampShelf.BOX.x, DampShelf.BOX.y)
+		return _step("page", "Check the middle bookcase", "Upper Stacks", "Upper Stacks", "Listen for something shifting on the shelves.", "A few damp books are starting to slip off the middle bookcase.", "Look at the shelf above the fallen books.", [&"leak-observation"], DampShelf.BOX.x, DampShelf.BOX.y)
 	if not f.get("room_lamp_on", false):
 		return _step("lamp", "Light Kath's desk", "Kath's Room", "Kath's Room", "The torn page may belong with Kath's old notes.", "Enter Kath's room from the upper stacks and find the desk lamp.", "Press E at the desk lamp before comparing the page.", [&"newton-note"], 1281.0, 460.0)
 	if not f.get("room_notebook_compared", false):
-		return _step("compare_page", "Compare the torn page", "Kath's Room", "Kath's Room", "Look for a missing leaf in the everyday notebook.", "The old notebook is on the desk beside the lamp.", "Press E at the notebook, compare the torn edges, then press Enter to confirm.", [&"newton-note"], 1028.0, 475.0)
+		return _step("compare_page", "Compare the torn page", "Kath's Room", "Kath's Room", "Look for a missing leaf in the everyday notebook.", "The notebook is on the desk beside the lamp.", "Press E at the notebook. Drag the leaf or move it with Left/Right to match the torn edge and holes, then press Enter. Tab checks the old index before the match. After matching, turn with Left/Right.", [&"newton-note"], 1028.0, 475.0)
 	if not f.get("room_rested", false):
-		return _step("rest", "Rest until morning", "Kath's Room", "Kath's Room", "Kath has found the page's place in her notebook.", "The bed is the next stop before travelling at dawn.", "Press E at the bed to rest.", [&"notebook-match"], 560.0, 540.0)
+		if not f.get("room_notes_tidied", false) and not f.get("dawn_reached", false):
+			return _step("rest", "Tidy the notes", "Kath's Room", "Kath's Room", "The torn page belongs with the notebook.", "Put the papers together at the desk before resting.", "Use the notebook at the desk to tidy the notes.", [&"notebook-match"], 1028.0, 475.0)
+		return _step("rest", "Rest until morning", "Kath's Room", "Kath's Room", "The notes can wait on the desk.", "The bed is the next stop before travelling at dawn.", "Use the bed and choose Yes to rest.", [&"notebook-match"], 560.0, 540.0)
 	if not f.get("room_bag_packed", false):
-		return _step("pack", "Pack the notebook", "Kath's Room", "Kath's Room", "Kath wants to take her observations to the castle.", "The travel satchel is within reach in her room.", "Press E at the satchel, then leave through the upper stacks.", [&"notebook-match"], 646.0, 570.0)
+		return _step("pack", "Pack the notebook", "Kath's Room", "Kath's Room", "Kath wants to take her observations to the castle.", "The notebook and papers are where she left them on the desk.", "Use the notebook at the desk, then leave through the upper stacks.", [&"notebook-match"], 1028.0, 475.0)
 	if not f.get("machine_incident_active", false):
 		return _step("return_hall", "Return to the hall", "Upper Stacks", "Library Hall", "Kath is ready to leave for the castle.", "Return through the upper stacks to the library hall.", "Use E at the room door, then E at the hall stairway.", [&"notebook-match"], 500.0, 530.0)
+	if not f.get("machine_alarm_gauge_compared", false) and not f.get("incident_drive_stopped", false) and not f.get("incident_valve_two_open", false) and not f.get("incident_valve_four_open", false) and not f.get("incident_complete", false):
+		return _step("compare_alarm", "Compare the morning reading", "Machine Room", "Machine Room", "The alarm is coming from the basement.", "Use the small staircase to reach the duty platform and find the load gauge.", "Open the load gauge to compare last night's mark with the live needle and home status.", [&"machine-reading"], 1105.0, 393.0)
 	if not f.get("incident_valve_two_open", false) or not f.get("incident_valve_four_open", false):
-		return _step("valves", "Follow the emergency plate", "Machine Room", "Machine Room", "The needle has crossed the red line.", "Read the emergency controls beside the gauge in the machine room.", "Use E at the console; select levers 2 and 4 with Left/Right and operate each with E.", [&"machine-reading"], 1060.0, 430.0)
+		return _step("valves", "Set HOLD and ISOLATE", "Machine Room", "Machine Room", "The Castle has not reported home.", "Find the numbered controls to the left of the gauge. The guide is on the console.", "Use lever 2 to hold automatic return and lever 4 to isolate the auxiliary feed.", [&"machine-reading"], 1045.0, 453.0)
 	if not f.get("incident_drive_stopped", false):
-		return _step("stop", "Stop the local drive", "Machine Room", "Machine Room", "The pointer rose again after both levers moved.", "Find the red emergency stop on the machine-room control wall.", "Press E at the emergency stop; the castle's own controls are separate.", [&"machine-reading"], 1338.0, 470.0)
+		return _step("stop", "Stop the local drive", "Machine Room", "Machine Room", "The feed is isolated. The Archive supply is still running.", "Find the red emergency stop on the machine-room control wall.", "Press E at the emergency stop; the castle's own controls are separate.", [&"machine-reading"], 1207.0, 439.0)
+	if not f.get("incident_bridge_warning_sent", false) and not f.get("incident_tilt_observed", false) and not f.get("incident_complete", false):
+		return _step("bridge_warning", "Send the bridge warning", "Machine Room", "Machine Room", "The Castle has not confirmed home.", "Find the bridge signal on the wall beside the observation window.", "Use the signal plate and confirm KEEP CLEAR.", [&"machine-reading"], 1405.0, 455.0)
 	if not f.get("incident_tilt_observed", false):
-		return _step("tilt", "Watch the castle wing", "Machine Room", "Machine Room", "The local drive is stopped, but the remote signal is still abnormal.", "Look through the machine-room view toward the castle.", "Let the remote observation finish before leaving the room.", [&"machine-reading"], 1320.0, 470.0)
+		return _step("tilt", "Watch the castle wing", "Machine Room", "Machine Room", "The local drive is stopped, but the remote signal is still abnormal.", "Go to the observation window on the right of the platform.", "Use the observation window to check the castle.", [&"machine-reading"], 1515.0, 320.0)
+	if not f.get("incident_complete", false):
+		return _step("record_incident", "Save the incident notes", "Machine Room", "Machine Room", "Kath has seen the wing stop out of alignment.", "Return to the observation window to put the evidence together.", "Use E at the window, then E to open the incident notes. Press Enter or click Save notes.", [&"machine-reading"], 1515.0, 320.0)
 	if not f.get("service_gate_open", false):
-		return _step("road_gate", "Open the castle service gate", "Service Road", "Service Road", "The castle wing is tilted, not yet upside down.", "Follow the machine-room service passage to the road gate.", "Inspect the road sign and hanging cable if you wish, then press E at the gate.", [&"castle-alarm"], 1322.0, 550.0)
+		return _step("road_gate", "Open the castle service gate", "Service Road", "Service Road", "The service road leads toward the fixed tower.", "Follow the path to the spring latch on the service gate.", "Press E at the gate, then hold E or drag the latch left.", [&"castle-alarm"], 1287.0, 698.0)
 	if not f.get("service_road_end_reached", false):
 		return _step("road_end", "Reach the castle", "Service Road", "Control Walkway", "The open gate leads toward a fixed tower beside the turning wing.", "Walk to the far right end of the service road.", "At the Chapter I card, press Enter to enter the castle walkway.", [&"castle-alarm"], 1510.0, 560.0)
 	if not f.get("control_dial_checked", false) or not f.get("control_erin_briefed", false):
@@ -171,15 +187,14 @@ static func focus_candidates(state: Node, objective: Dictionary) -> Array[Dictio
 	var f: Dictionary = state.flags
 	match String(objective["id"]):
 		"hall":
-			if not f.get("hall_door_latched", false) and not state.has_note(&"archive-door"):
+			var checks: Array[bool] = state.hall_task_checks()
+			if not checks[0]:
 				result.append(_candidate(&"archive-door", Vector2(120, 515), "archive door"))
-			if not f.get("hall_window_fixed", false) and not state.has_note(&"archive-door"):
+			if not checks[1]:
 				result.append(_candidate(&"high-window", Vector2(476, 500), "high window"))
-			for item in [[&"clock-housing", Vector2(967, 530), "old clock"], [&"duty-keys", Vector2(1370, 506), "duty keys"]]:
-				if not state.has_note(item[0]):
-					result.append(_candidate(item[0], item[1], item[2]))
-			if result.is_empty() and not f.get("hall_round_filed", false):
-				result.append(_candidate(&"maintenance-sheet", Vector2(1212, 510), "round book"))
+			if not checks[2]:
+				result.append(_candidate(&"clock-housing", Vector2(967, 530), "old clock"))
+
 		"control_checks":
 			if not f.get("control_dial_checked", false):
 				result.append(_candidate(&"castle-position-dial", Vector2(438, 465), "position dial"))
@@ -198,7 +213,13 @@ static func focus_candidates(state: Node, objective: Dictionary) -> Array[Dictio
 				result.append(_candidate(&"engine-wall-chart", Vector2(335, 470), "wall chart"))
 		"page":
 			var ladder_x := float(f.get("stacks_ladder_x", 1198.0))
-			result.append(_candidate(&"stacks-ladder", Vector2(ladder_x, 450), "rolling ladder"))
+			var focus: Vector2 = objective["focus_position"]
+			if not (f.get("stacks_case_revealed", false) or f.get("stacks_case_open", false)):
+				result.append(_candidate(&"", focus, "middle bookcase"))
+			elif absf(ladder_x - DampShelf.DOCK_X) <= DampShelf.ALIGN and f.get("stacks_ladder_locked", true):
+				result.append(_candidate(&"stacks-case", focus, "wooden box"))
+			else:
+				result.append(_candidate(&"stacks-ladder", Vector2(ladder_x, 450), "rolling ladder"))
 		"load_tools":
 			result.append(_candidate(&"shaft-tool-chest", Vector2(750, 610), "tool chest"))
 		"empty_test":
@@ -253,29 +274,29 @@ static func route_focus(from_scene: String, to_scene: String) -> Vector2:
 
 static func hint_text(state: Node, objective: Dictionary, level: int, scene_path: String, kath_x: float) -> String:
 	var hint: String = objective["hints"][level - 1]
+	if objective["id"] == "baseline" and scene_path == FOCUS_SCENES["Library Hall"]:
+		return ["Time for the evening reading downstairs.", "The door to the machine room is left of the high window.", "Use the door on the left, then climb the short steps to the gauge."][level - 1]
 	if objective["id"] == "hall":
 		var target: Dictionary = focus_target(state, objective, scene_path, kath_x) if scene_path == objective["focus_scene"] else focus_candidates(state, objective)[0]
 		if not target.is_empty():
 			var target_id: StringName = target["id"]
 			if level == 1:
-				return "The next unfinished part of the round is near the %s." % target["label"]
+				var task: String = state.ROUND_NAMES[[&"archive-door", &"high-window", &"clock-housing"].find(target_id)]
+				return "%s is unfinished. Look by the %s." % [task, target["label"]]
 			if level == 2:
 				return "Look closely at the %s; it should change when you operate it." % target["label"]
 			match target_id:
 				&"archive-door":
-					return "Stand by the archive door, press E, then press E again to slide its bolt into place."
+					return "Stand by the archive door, press E, then slide the brass knob from the sun to the moon or hold E."
 				&"high-window":
-					return "Stand by the high window, press E, then press E again to fix the loose catch."
+					return "Stand by the high window, press E, then drag the loose catch upward or hold E until it clicks."
 				&"clock-housing":
-					return "Open the clock with E and hold E for about a second until the winding bar is full."
-				&"duty-keys":
-					return "Open the duty keys with E and return the east service key to its labelled hook."
-				&"maintenance-sheet":
-					return "Open the round book on the desk and press E on the checked task page to stamp ROUND FILED."
+					return "Press E to look at the clock, press E again to open its housing, then turn the handle clockwise or hold E. Raise the brass weight to the worn line."
+
 	if scene_path != objective["focus_scene"] and level == 1:
 		return "The next clue is in %s. %s" % [objective["next_area"], hint]
-	if objective["id"] == "leak" and state.flags.get("stacks_leak_inspected", false) and level >= 2:
-		return "The bucket can catch the drops beneath the seam." if level == 2 else "Stand under the roof seam and press E again to slide the bucket into place."
+	if objective["id"] == "leak" and state.flags.has("stacks_bucket_x") and level == 2:
+		return "Watch where the next drop actually lands."
 	if level >= 2 and String(objective["id"]) in ["hall", "control_checks", "find_down", "trace_fault"]:
 		var target: Dictionary = focus_target(state, objective, scene_path, kath_x) if scene_path == objective["focus_scene"] else focus_candidates(state, objective)[0]
 		if not target.is_empty():

@@ -31,6 +31,8 @@ var is_walking: bool = false
 var controls_enabled: bool = true
 ## True while Kath holds her hand out to something she is operating.
 var reaching: bool = false
+var holding_notebook := false
+const READ_FRAMES := preload("res://prologue-asset-pack-v1/godot/frames/kath-read-write.tres")
 var locomotion_mode: StringName = &"walk"
 var push_min_x: float = 0.0
 var push_max_x: float = 0.0
@@ -147,6 +149,8 @@ func stop_reaching() -> void:
 
 func _set_animation(walking: bool) -> void:
 	var frames: SpriteFrames = WALK_FRAMES if walking else IDLE_FRAMES
+	if holding_notebook and not walking:
+		frames = READ_FRAMES
 	animated_sprite.speed_scale = 1.3 if walking else 1.0
 	if animated_sprite.sprite_frames == frames:
 		is_walking = walking
@@ -156,7 +160,11 @@ func _set_animation(walking: bool) -> void:
 	var source_height: float = WALK_SOURCE_HEIGHT if walking else IDLE_SOURCE_HEIGHT
 	animated_sprite.scale = Vector2.ONE * (DISPLAY_HEIGHT / source_height)
 	animated_sprite.offset = Vector2(0.0, -source_height / 2.0)
-	animated_sprite.play("default")
+	if frames == READ_FRAMES:
+		animated_sprite.stop()
+		animated_sprite.frame = 1
+	else:
+		animated_sprite.play("default")
 
 
 func _set_climb_animation() -> void:

@@ -13,6 +13,7 @@ const DEFAULT_KEYS := {
 const ROWS := ["Master volume", "Ambience", "Effects", "Text size", "Optional hints", "Interact key", "Notes key", "Hint key", "Back"]
 const BUS_NAMES := ["Master", "Ambience", "Effects"]
 const UI_TICK: AudioStream = preload("res://prologue-asset-pack-v1/audio/page-turn.wav")
+const Type := preload("res://scripts/prologue_typography.gd")
 
 var master_volume := 1.0
 var ambience_volume := 0.8
@@ -22,6 +23,7 @@ var hints_enabled := true
 var key_bindings: Dictionary = DEFAULT_KEYS.duplicate()
 var settings_path_override := ""
 var menu: CanvasLayer
+var menu_title: Label
 var rows_label: Label
 var instruction: Label
 var selection := 0
@@ -86,6 +88,15 @@ func _input(event: InputEvent) -> void:
 
 
 func open_menu() -> void:
+	var scene := get_tree().current_scene
+	var hud := scene.get_node_or_null("HallUI") if scene != null else null
+	if hud != null and hud.get("prologue_captions") == true:
+		menu_title.add_theme_font_override("font", Type.HANDWRITING)
+		rows_label.add_theme_font_override("font", Type.CONTROLS)
+		instruction.add_theme_font_override("font", Type.CONTROLS)
+	else:
+		for label: Label in [menu_title, rows_label, instruction]:
+			label.remove_theme_font_override("font")
 	capturing = false
 	status_message = ""
 	selection = 0
@@ -286,6 +297,7 @@ func _build_menu() -> void:
 	panel.add_theme_stylebox_override("panel", style)
 	menu.add_child(panel)
 	var title := Label.new()
+	menu_title = title
 	title.position = Vector2(470, 130)
 	title.size = Vector2(730, 55)
 	title.text = "SETTINGS"

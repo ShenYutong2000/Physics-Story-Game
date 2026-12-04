@@ -1,18 +1,22 @@
-﻿dialogue_id,section,speaker,english_text,origin
+dialogue_id,section,speaker,english_text,origin
 D00,01,Kath,I'd better find tonight's page before I begin.,REWRITTEN_S01_v1_3
 D02b,01,Kath,"There you are, tucked between yesterday's pages.",REWRITTEN_S01_v1_3
 D01,01,Kath,Evening again. The light leaves the hall so quietly.,REWRITTEN_S01_v1_3
 D02,01,Kath,Three small things to set right before the rain.,REWRITTEN_S01_v1_3
-D03,01,Kath,That should hold. The wind loves finding little gaps.,REWRITTEN_S01_v1_3
+D_ROUNDS_REASON,01,Kath,I like to leave everything ready for the night.,S01_NIGHT
+D03,01,Kath,There. It'll lock behind me now.,S01_NIGHT
 D04,01,Kath,The sky is restless tonight. This window can rest.,REWRITTEN_S01_v1_3
-D05,01,Kath,"One more turn, and the old clock keeps its steady song.",REWRITTEN_S01_v1_3
-D06,01,Kath,"Third hook, as always. Even the little clink sounds familiar.",REWRITTEN_S01_v1_3
-D07,01,Kath,"Three small marks, and another evening folded away.",REWRITTEN_S01_v1_3
-D08,02,Kath,A little higher than yesterday. Still below red.,SOURCE
+D05,01,Kath,"There. That should keep it going until tomorrow.",REWRITTEN_S01_v1_3
+D07,01,Kath,There. All quiet up here.,S01_NIGHT
+D_DOWNSTAIRS,01,Kath,Time to check the gauge downstairs.,S01_NIGHT
+D08,02,Kath,"A little higher than the last mark. Still below red, and the castle is home.",SOURCE
 D09,02,Kath,"I'll draw where it is, not where I expected it to be.",SOURCE
 D10,02,Kath,A route to the Observatory Castle.,PROPOSED
 D11,02,Kath,That sound... is it coming from upstairs?,PROPOSED
 D12,03,Kath,"Oh, no. The books.",PROPOSED
+D12_WET,03,Kath,The water is reaching the lower shelves.,SOURCE
+D12_MISS,03,Kath,Not quite.,SOURCE
+D12_CAUGHT,03,Kath,There. That should keep the books dry.,SOURCE
 D13,03,Kath,Why is it still hanging there?,SOURCE
 D14,03,Kath,It seems faster near the floor. Why?,SOURCE
 D15,03,Kath,"The roof is slanted, but the drop falls almost straight down.",SOURCE
@@ -20,6 +24,8 @@ D16,03,Kath,It fell down. What sent those little drops up?,SOURCE
 D17,03,Kath,That one fell sooner.,PROPOSED
 D18,03,Kath,Wait... I want to see that again.,PROPOSED
 D19,03,Kath,I can draw what happened. I still need to find out why.,SOURCE
+D19_DAMP,03,Kath,"Is it running behind the shelf, too?",S03_DAMP_SHELF
+D19_BOX,03,Kath,"There's a box behind those books.",S03_CASE_REVEAL
 D20,03,Kath,I wrote this. I know I did.,SOURCE
 D21,03,Kath,Why would I keep a wrong mark?,SOURCE
 D22,03,Kath,I drew what I saw tonight. The questions can stay beside it.,SOURCE
@@ -31,13 +37,33 @@ D27,05,Kath,I have a mark to compare it with.,SOURCE
 D28,05,Kath,It was below the red line yesterday. Now it's over.,PROPOSED
 D29,05,Kath,Two and four. The needle fell... and now it's climbing again.,SOURCE
 D30,05,Kath,The Archive drive is stopped.,SOURCE (节选)
-D31,05,Kath,The upper lift must stay out of use.,PROPOSED
+D31,05,Kath,The bridge warning is sent. No one should cross until the castle is home.,PROPOSED
 D32,05,Kath,The fixed tower is still upright... but the wing isn't.,PROPOSED
 D33,05,Kath,I'll record what I saw. Someone at the castle may know what to check there.,SOURCE
+D_MACHINE_RESPONSE_FIRST,05,Kath,I should finish securing the controls and send the bridge warning.,S05_EXIT
+D_MACHINE_WINDOW_FIRST,05,Kath,I should check the castle from the observation window.,S05_EXIT
+D_MACHINE_NOTES_FIRST,05,Kath,I should write down what I saw before I leave.,S05_EXIT
 D34,06,Kath,The fixed tower is upright. The wing isn't.,SOURCE
 D35,06,Kath,One hanging cable tells me where it falls here. I still need to see what happened inside.,SOURCE
 D36,06,Kath,I came for an answer. I'll start with what I can check.,SOURCE
+D_ROAD_GATE_OPEN,06,Kath,The service gate is open. The road continues beyond it.,ROAD_REVISIT
+D_ROAD_INVERTED_CABLE,06,Kath,The cable still hangs toward the paving.,ROAD_REVISIT
+D_ROAD_INVERTED_WING,06,Kath,The wing has turned over inside the fixed ring. I need to find Erin another route.,ROAD_REVISIT
 O01,01,Kath,Warm inside... yet the glass carries the evening chill.,OPTIONAL_S01_v1_3
-O02,01,Kath,The pendulum comes back. The hands keep moving on.,OPTIONAL_S01_v1_3
+O02,01,Kath,"Funny. The weight went up, but the ticking never changed.",OPTIONAL_S01_v1_3
 O03,01,Kath,The brass is worn smooth. Whose hands held it before mine?,OPTIONAL_S01_v1_3
-D00_EXIT,01,Kath,The rounds aren't filed yet. One thing at a time.,CONDITIONAL_S01_v1_3
+D00_EXIT,01,Kath,I still need to %s.,S01_NIGHT
+O04,01,Kath,Grand Archive? I've only ever known this place as the library.,EXISTING_S01_OPTIONAL
+O06,01,Kath,"What used to go here?",EXISTING_S01_OPTIONAL
+D08_RETRY,02,Kath,Let me look again.,S02_GAUGE_RETRY
+D10_IDLE,02,Kath,No reason to change these now.,S02_READ_ONLY
+D11_EARLY,02,Kath,I haven't recorded the machine-room reading yet. I'll check the gauge before going upstairs.,S02_EARLY_RETURN
+D_ROOM_ENTRY,04,Kath,"First, the desk lamp. Then I can look at this page.",S04_ENTRY
+D_ROOM_LIGHT,04,Kath,There. I can read the pencil marks now.,S04_LIGHT
+D_ROOM_DARK,04,Kath,Too dark to compare the page. I'll turn on the lamp.,S04_DARK
+D_ROOM_NO_PAGE,04,Kath,I should take another look at that page upstairs.,S04_MISSING_PAGE
+D_ROOM_MARKS,04,Kath,"I made a mistake here, too.",S04_COMPARE_MARKS
+D_ROOM_KEEP,04,Kath,Neither will I.,S04_KEEP_MARKS
+D_ROOM_COMPARE_FIRST,04,Kath,I should match the torn page first.,S04_COMPARE_FIRST
+D_ROOM_TIDY_FIRST,04,Kath,I should put the notes together on the desk.,S04_TIDY_FIRST
+D_ROOM_PACK_REMINDER,04,Kath,My notes. I should take them.,S04_PACK_REMINDER

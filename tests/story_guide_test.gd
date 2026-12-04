@@ -7,6 +7,7 @@ const StoryGuide = preload("res://scripts/story_guide.gd")
 func _run() -> void:
 	state.notes.clear()
 	state.flags.clear()
+	state.flags["hall_checklist_discovered"] = true
 	state.castle_pose = &"upright"
 	state.pending_spawn_tag = &""
 	var hall := HALL.instantiate()
@@ -19,33 +20,34 @@ func _run() -> void:
 	hall.ui._process(0.0)
 	state.guide_idle_seconds = 76.0
 	hall.ui._process(0.0)
-	if not hall.ui.objective_reminder_shown or not hall.ui.guide_bubble.visible or hall.ui.guide_text.text.find("Press H") == -1 or hall.wick.reaction_time <= 0.0:
-		_fail("An idle player did not receive Wick's optional hint reminder.")
+	if hall.ui.objective_reminder_shown or hall.ui.guide_bubble.visible:
+		_fail("The legacy idle reminder interrupted S01.")
 		return
 	hall.kath.position.x = 800.0
 	hall._process(0.0)
 	hall.ui._process(0.0)
-	if hall.ui.prompt.visible or not hall.ui.discovery_markers[0].visible or hall.ui.discovery_markers[1].visible:
-		_fail("A nearby clock did not show one discovery mark before E was in reach.")
+	if hall.ui.prompt.visible or hall.interaction_icon.visible or not hall.ui.discovery_markers.is_empty():
+		_fail("The clock showed an icon, text or a diamond from outside its reach.")
 		return
 	hall.kath.position.x = 967.0
 	hall._process(0.0)
 	hall.ui._process(0.0)
-	if not hall.ui.prompt.visible or not hall.ui.discovery_markers[0].visible:
-		_fail("The E prompt and discovery mark did not agree at the clock.")
+	if hall.ui.prompt.visible or not hall.interaction_icon.visible or hall.interaction_icon.kind != &"operate":
+		_fail("The reachable clock did not show its hand icon alone.")
 		return
 	root.get_node("GameSettings").hints_enabled = false
 	hall.ui._process(0.0)
-	if hall.ui.guide_bubble.visible or not hall.ui.discovery_markers[0].visible:
-		_fail("Turning optional hints off also hid the basic discovery mark.")
+	if hall.ui.guide_bubble.visible or not hall.interaction_icon.visible:
+		_fail("Turning optional hints off also hid the proximity icon.")
 		return
 	root.get_node("GameSettings").hints_enabled = true
 	hall._unhandled_input(_key(KEY_J))
+	hall._unhandled_input(_key(KEY_RIGHT))
 	hall.ui._process(0.0)
-	if hall.ui.discovery_markers[0].visible:
-		_fail("Discovery marks remained visible over the journal.")
+	if hall.interaction_icon.visible:
+		_fail("The proximity icon remained visible over the journal.")
 		return
-	if hall.ui.journal_progress.text.find("CURRENT OBJECTIVE\nComplete the evening rounds") == -1:
+	if hall.round_book.page_kind != &"current":
 		_fail("The journal has no current objective.")
 		return
 	hall.ui._unhandled_input(_key(KEY_H))
@@ -53,6 +55,7 @@ func _run() -> void:
 		_fail("H revealed a hint over the journal.")
 		return
 	hall._unhandled_input(_key(KEY_J))
+	await create_timer(FOCUS_OUT).timeout
 	for level in range(1, 5):
 		await _tap_key(KEY_H)
 		if hall.ui.hint_level != mini(level, 3) or hall.ui.guide_text.text.find("HINT %d/3" % mini(level, 3)) == -1:
@@ -65,15 +68,12 @@ func _run() -> void:
 	state.add_note_once(&"clock-housing", "Old clock", "Observation")
 	hall.ui._process(0.0)
 	var remaining_target: Dictionary = StoryGuide.focus_target(state, StoryGuide.current(state), hall.scene_file_path, hall.kath.position.x)
-	if hall.ui.hint_level != 0 or hall.ui.objective_reminder_shown or remaining_target["id"] != &"duty-keys":
+	if hall.ui.hint_level != 0 or hall.ui.objective_reminder_shown or remaining_target["id"] != &"high-window":
 		_fail("Progress inside the same objective did not reset hints and select an unfinished object.")
 		return
-	for note_id in [&"archive-door", &"duty-keys"]:
+	for note_id in [&"archive-door"]:
 		state.add_note_once(note_id, String(note_id), "Observation")
 	hall.ui._process(0.0)
-	if not _expect(state, "hall") or StoryGuide.focus_target(state, StoryGuide.current(state), hall.scene_file_path, hall.kath.position.x)["id"] != &"maintenance-sheet":
-		_fail("Three finished checks did not point to the unstamped round book.")
-		return
 	state.flags["hall_round_filed"] = true
 	state.add_note_once(&"evening-round-filed", "Evening round filed", "The page was stamped.")
 	hall.ui._process(0.0)
@@ -85,11 +85,12 @@ func _run() -> void:
 		_fail("Wick did not route the machine-room objective toward the hall exit.")
 		return
 	hall._unhandled_input(_key(KEY_J))
-	if hall.ui.journal_progress.text.find("NEXT RELEVANT AREA  Machine Room") == -1 \
-		or hall.ui.journal_progress.text.find("• archive-door") == -1:
+	hall._unhandled_input(_key(KEY_RIGHT))
+	if hall.round_book.page_kind != &"record" or StoryGuide.current(state).get("next_area") != "Machine Room":
 		_fail("The journal did not show the next area and discovered clue.")
 		return
 	hall._unhandled_input(_key(KEY_J))
+	await create_timer(FOCUS_OUT).timeout
 	hall.ui._unhandled_input(_key(KEY_H))
 	if hall.ui.hint_level != 1:
 		_fail("The next objective did not restart at hint one.")
@@ -108,7 +109,24 @@ func _run() -> void:
 	if not _expect(state, "leak"):
 		return
 	state.flags["stacks_bucket_moved"] = true
+	if not _expect(state, "sketch"):
+		return
+	state.flags["stacks_sketches_done"] = true
 	if not _expect(state, "page"):
+		return
+	var shelf_objective: Dictionary = StoryGuide.current(state)
+	if shelf_objective["title"] != "Check the middle bookcase" or shelf_objective["hints"][1].contains("brass floor plate"):
+		_fail("The guide pointed to the ladder before the falling books revealed the box.")
+		return
+	state.flags["stacks_case_revealed"] = true
+	var box_objective: Dictionary = StoryGuide.current(state)
+	if box_objective["title"] != "Look inside the wooden box" or not box_objective["hints"][1].contains("brass floor plate"):
+		_fail("Revealing the box did not unlock the guide hint for positioning and locking the ladder.")
+		return
+	state.flags.erase("stacks_case_revealed")
+	state.flags["stacks_case_open"] = true
+	if StoryGuide.current(state)["title"] != "Look inside the wooden box":
+		_fail("An older save with the box already open did not restore the box objective.")
 		return
 	state.flags["stacks_page_collected"] = true
 	state.flags["room_lamp_on"] = true
@@ -122,6 +140,9 @@ func _run() -> void:
 	state.flags["incident_valve_four_open"] = true
 	state.flags["incident_drive_stopped"] = true
 	state.flags["incident_tilt_observed"] = true
+	if not _expect(state, "record_incident"):
+		return
+	state.flags["incident_complete"] = true
 	state.flags["service_gate_open"] = true
 	state.flags["service_road_end_reached"] = true
 	state.flags["control_dial_checked"] = true
@@ -203,7 +224,7 @@ func _run() -> void:
 		return
 
 	# A checkpoint restores evidence first; the UI must derive the same objective.
-	var test_save := "res://.godot/story-guide-checkpoint-test.json"
+	var test_save := "user://story-guide-checkpoint-%d.json" % OS.get_process_id()
 	state.save_path_override = test_save
 	state.persistence_enabled = true
 	state.flags.clear()
@@ -222,11 +243,11 @@ func _run() -> void:
 		return
 	await process_frame
 	var upper := current_scene
-	if upper == null or upper.scene_file_path != "res://scenes/upper_stacks.tscn" or upper.ui._sync_objective()["id"] != "page":
+	if upper == null or upper.scene_file_path != "res://scenes/upper_stacks.tscn" or upper.ui._sync_objective()["id"] != "sketch":
 		_fail("The reloaded scene did not recover its current objective.")
 		return
-	upper.ui.show_journal()
-	if upper.ui.journal_progress.text.find("Reach the unregistered case") == -1:
+	upper._open_journal()
+	if not upper.personal_notebook.screen.visible or StoryGuide.current(state).get("title") != "Record the four observations":
 		_fail("The reloaded journal showed a stale objective.")
 		return
 	state.persistence_enabled = false

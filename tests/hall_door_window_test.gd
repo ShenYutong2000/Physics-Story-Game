@@ -1,5 +1,5 @@
 extends "res://tests/support/story_test.gd"
-## Step 4: the door/window patrol is one check with two independent operations.
+## Step 4: the door/window patrol is two independent checks with a shared historical note.
 
 const HALL: PackedScene = preload("res://scenes/library_hall.tscn")
 
@@ -19,10 +19,10 @@ func _run() -> void:
 	if bool(state.flags.get("hall_window_fixed", false)) or state.has_note(&"archive-door"):
 		_fail("Esc recorded an untouched window.")
 		return
-	# Fix the window first. The door/window item remains empty in the journal.
+	# Fix the window first. Only the window gets a tick.
 	hall._inspect(hall.high_window)
 	await create_timer(FOCUS_IN).timeout
-	hall._unhandled_input(_key(KEY_E))
+	await _hold_on(hall, KEY_E, SLIDE_HOLD)
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
 	hall._unhandled_input(_key(KEY_ENTER))
@@ -31,7 +31,7 @@ func _run() -> void:
 		_fail("Fixing only the window completed the combined patrol item.")
 		return
 	hall._show_journal()
-	if not hall.ui.journal_progress.text.contains("[ ]  Doors and windows (door loose · window fixed)"):
+	if hall.personal_notebook.tasks != [false, true, false]:
 		_fail("The journal did not show the partial door/window state.")
 		return
 	hall.ui.hide_modals()

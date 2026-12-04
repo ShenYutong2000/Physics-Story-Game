@@ -7,6 +7,7 @@ const HALL: PackedScene = preload("res://scenes/library_hall.tscn")
 func _run() -> void:
 	state.notes.clear()
 	state.flags.clear()
+	state.flags["hall_checklist_discovered"] = true
 	var hall: Node2D = HALL.instantiate()
 	root.add_child(hall)
 	current_scene = hall
@@ -23,13 +24,13 @@ func _run() -> void:
 		_fail("Opening E should show the close-up without operating the door.")
 		return
 	await create_timer(FOCUS_IN).timeout
-	if focus.selected_action() != &"secure_door_bolt" or ui.journal.visible or ui.pause_menu.visible:
+	if focus.selected_action() != &"secure_door_bolt" or ui.journal != null or ui.pause_menu.visible:
 		_fail("The door action or modal ownership is incorrect.")
 		return
 	if not await _capture("interactive-door-before"):
 		return
 	hall._unhandled_input(_key(KEY_J))
-	if hall.mode != &"focus" or ui.journal.visible:
+	if hall.mode != &"focus" or ui.journal != null:
 		_fail("J opened the journal over the prop close-up.")
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
@@ -56,8 +57,8 @@ func _run() -> void:
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
-	if focus.is_open() or not ui.caption_panel.visible or ui.caption_text.text != "That should hold. The wind loves finding little gaps.":
-		_fail("Kath's line did not follow the latched door as a caption.")
+	if focus.is_open() or not ui.caption_panel.visible or ui.caption_text.text != "I still need to fasten the high window and wind the old clock.":
+		_fail("Trying the secured door did not show the unfinished-round reminder.")
 		return
 	if hall.mode != &"roam":
 		_fail("The response did not return to exploration.")
@@ -69,7 +70,7 @@ func _run() -> void:
 		return
 	hall._unhandled_input(_key(KEY_ESCAPE))
 	await create_timer(FOCUS_OUT).timeout
-	if hall.mode != &"roam" or ui.journal.visible or ui.pause_menu.visible:
+	if hall.mode != &"roam" or ui.journal != null or ui.pause_menu.visible:
 		_fail("Returning from a repeat visit left an overlapping modal.")
 		return
 	kath.position.x = 476.0
@@ -80,7 +81,7 @@ func _run() -> void:
 		return
 	if not await _capture("interactive-window-before"):
 		return
-	await _tap(KEY_E)
+	await _hold_on(hall, KEY_E, SLIDE_HOLD)
 	await create_timer(FOCUS_IN).timeout
 	if not bool(state.flags.get("hall_window_fixed", false)) or not state.has_note(&"archive-door") or state.notes.size() != 1:
 		_fail("The second latch did not complete exactly one combined check.")
