@@ -20,22 +20,21 @@ func _run() -> void:
 	hall._close_dialogue(false)
 	hall._record(&"archive-door")
 	hall._record(&"clock-housing")
-	hall._record(&"duty-keys")
-	state.flags["hall_round_filed"] = true
-	hall._maybe_finish_hall()
-	if not state.hall_checks_complete() or hall.mode != &"dialogue":
+	hall._finish_round_if_ready(false)
+	if not state.hall_checks_complete() or hall.mode != &"roam":
 		_fail("Three hall observations did not unlock the machine-room lead.")
 		return
 	hall._close_dialogue(true)
 	hall.kath.position.x = 120.0
 	# Physical F traverses the action handler before the old scene unloads.
 	await _tap_key(KEY_E)
+	await create_timer(0.4).timeout
 	var room := current_scene
-	if room == null or room.name != "MachineRoom" or room.kath.position.x != 250.0:
+	if room == null or room.name != "MachineRoom" or room.kath.position.x != room.ENTRY_X:
 		_fail("Hall exit did not load the Machine Room at its entry point.")
 		return
-	if room.mode != &"dialogue" or room.kath.controls_enabled:
-		_fail("Machine-room entry dialogue did not lock movement.")
+	if room.mode != &"roam" or not room.kath.controls_enabled:
+		_fail("Machine-room entry prevented free movement.")
 		return
 	room._close_dialogue(false)
 	room.kath.position.x = 120.0
@@ -47,20 +46,28 @@ func _run() -> void:
 		return
 	hall._close_dialogue(false)
 	await _tap_key(KEY_E)
+	await create_timer(0.4).timeout
 	room = current_scene
 	if room == null or room.name != "MachineRoom" or room.mode != &"roam":
 		_fail("Re-entering the Machine Room replayed its introduction or lost the entrance.")
 		return
-	room.kath.position.x = 1136.0
-	room._inspect(room.get_node("Gauge"))
-	if room.mode != &"gauge" or not room.ui.gauge_inspection.visible:
+	room.kath.position.x = room.get_node("PlatformSteps").approach_x
+	await _tap_key(KEY_UP)
+	await create_timer(1.1).timeout
+	room.kath.position.x = room.get_node("Gauge").approach_x
+	await _tap_key(KEY_E)
+	if room.mode != &"gauge" or not room.gauge_focus.screen.visible:
 		_fail("Gauge comparison view did not open.")
 		return
 	room._unhandled_input(_key(KEY_ESCAPE))
+	await create_timer(0.4).timeout
 	if state.flags.get("machine_baseline_recorded", false) or room.mode != &"roam":
 		_fail("Leaving the gauge view with Escape incorrectly recorded a reading.")
 		return
 	room._inspect(room.get_node("Gauge"))
+	await create_timer(0.45).timeout
+	for _step in 8:
+		await _tap(KEY_RIGHT)
 	room._confirm_gauge_reading()
 	if not state.flags.get("machine_baseline_recorded", false) or not state.has_note(&"machine-reading"):
 		_fail("Confirmed gauge reading was not recorded.")
@@ -71,9 +78,15 @@ func _run() -> void:
 	if state.notes.filter(func(note: Dictionary) -> bool: return note["id"] == &"machine-reading").size() != 1:
 		_fail("Reopening the gauge duplicated the note.")
 		return
+	room._unhandled_input(_key(KEY_ESCAPE))
+	await create_timer(0.4).timeout
+	room.kath.position.x = room.get_node("PlatformSteps").approach_x
+	await _tap_key(KEY_DOWN)
+	await create_timer(1.1).timeout
 	room.kath.position.x = 120.0
 	await _tap_key(KEY_E)
 	hall = current_scene
+	await create_timer(0.6).timeout
 	if hall == null or hall.name != "LibraryHall" or hall.kath.position.x != 120.0:
 		_fail("Machine-room return did not restore the Hall beside its entrance.")
 		return
@@ -83,25 +96,36 @@ func _run() -> void:
 	hall._advance_dialogue()
 	hall._advance_dialogue()
 	hall._unhandled_input(_key(KEY_J))
-	if not hall.ui.journal_progress.text.contains("MACHINE ROOM  1 / 1"):
-		_fail("Notes did not show separate hall and machine-room progress: " + hall.ui.journal_progress.text)
+	hall._unhandled_input(_key(KEY_RIGHT))
+	if not hall.round_book.records.pages.any(func(page: Dictionary) -> bool: return page["id"] == &"machine-reading"):
+		_fail("Notes did not show separate hall and machine-room progress: ")
 		return
 	hall._unhandled_input(_key(KEY_J))
+	await create_timer(FOCUS_OUT).timeout
 	await _tap_key(KEY_E)
+	await create_timer(0.4).timeout
 	room = current_scene
-	room.kath.position.x = 861.0
-	room._inspect(room.get_node("RouteDiagram"))
-	room._advance_dialogue()
-	room._advance_dialogue()
+	room.kath.position.x = room.get_node("PlatformSteps").approach_x
+	await _tap_key(KEY_UP)
+	await create_timer(1.1).timeout
+	room.kath.position.x = room.get_node("RouteDiagram").approach_x
+	await _tap_key(KEY_E)
+	await create_timer(0.5).timeout
 	if not state.has_note(&"service-route"):
-		_fail("Optional route diagram did not add its observation after dialogue.")
+		_fail("Viewing the route diagram did not record its observation.")
 		return
+	await _tap(KEY_ESCAPE)
+	await create_timer(0.4).timeout
 	room._inspect(room.get_node("RouteDiagram"))
-	room._advance_dialogue()
-	room._advance_dialogue()
+	await create_timer(0.5).timeout
 	if state.notes.size() != 5:
-		_fail("Inspecting the route diagram twice duplicated its observation.")
+		_fail("Reopening the route diagram duplicated its note.")
 		return
+	await _tap(KEY_ESCAPE)
+	await create_timer(0.4).timeout
+	room.kath.position.x = room.get_node("PlatformSteps").approach_x
+	await _tap_key(KEY_DOWN)
+	await create_timer(1.1).timeout
 	room.kath.position.x = 120.0
 	await _tap_key(KEY_E)
 	hall = current_scene

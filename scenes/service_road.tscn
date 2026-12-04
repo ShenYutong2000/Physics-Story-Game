@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/service_road.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://prologue-asset-pack-v1/far/05-service-road-far.png" id="2_far"]
@@ -11,10 +11,16 @@
 [ext_resource type="Texture2D" path="res://prologue-asset-pack-v1/props/service-road-sign.png" id="9_sign"]
 [ext_resource type="Texture2D" path="res://prologue-asset-pack-v1/props/cable-segment.png" id="10_cable"]
 [ext_resource type="PackedScene" path="res://scenes/hall_hotspot.tscn" id="11_hotspot"]
-[ext_resource type="Texture2D" path="res://prologue-asset-pack-v1/props/castle-wing-upright.png" id="12_wing"]
+[ext_resource type="Texture2D" path="res://prologue-asset-pack-v1/props/castle-steam-gallery.png" id="12_wing"]
+[ext_resource type="Script" path="res://scripts/focus_camera.gd" id="13_camera"]
+[ext_resource type="FontFile" path="res://prologue-asset-pack-v1/fonts/kiri-font/KiriFont.ttf" id="14_font"]
 
 [node name="ServiceRoad" type="Node2D"]
 script = ExtResource("1_script")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(836, 470.5)
+script = ExtResource("13_camera")
 
 [node name="Far" type="Sprite2D" parent="."]
 z_index = -20
@@ -22,14 +28,15 @@ texture = ExtResource("2_far")
 centered = false
 
 [node name="CastleWingPivot" type="Node2D" parent="."]
-position = Vector2(1480, 185)
+position = Vector2(1448, 200)
 z_index = -19
 
 [node name="WingSprite" type="Sprite2D" parent="CastleWingPivot"]
 texture = ExtResource("12_wing")
 centered = false
-offset = Vector2(-627, -600)
-scale = Vector2(0.27, 0.27)
+offset = Vector2(-792, -456.341)
+scale = Vector2(0.164, 0.164)
+texture_filter = 4
 
 [node name="Mid" type="Sprite2D" parent="."]
 z_index = -10
@@ -62,14 +69,15 @@ offset = Vector2(-768, -1024)
 scale = Vector2(0.164, 0.164)
 
 [node name="SignText" type="Label" parent="RoadSign"]
-position = Vector2(112, -111)
-size = Vector2(220, 44)
-text = "CASTLE SERVICE WAY →"
+position = Vector2(-41, -130)
+size = Vector2(112, 31)
+text = "CASTLE SERVICE WAY"
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 10
+theme_override_fonts/font = ExtResource("14_font")
 theme_override_colors/font_color = Color(1, 0.91, 0.72, 1)
-theme_override_constants/outline_size = 3
+theme_override_constants/outline_size = 1
 theme_override_colors/font_outline_color = Color(0.12, 0.12, 0.19, 1)
 modulate = Color(1, 0.91, 0.72, 1)
 
@@ -84,10 +92,20 @@ reach_radius = 125.0
 content_key = &"cable"
 
 [node name="CableSprite" type="Sprite2D" parent="SlackCable"]
+visible = false
 position = Vector2(0, -220)
 rotation = 1.5707964
 scale = Vector2(0.12, 0.12)
 texture = ExtResource("10_cable")
+
+[node name="WingLookout" parent="." instance=ExtResource("11_hotspot")]
+position = Vector2(1110, 857)
+interaction_id = &"road-wing-observation"
+discovery_anchor = Vector2(1298, 330)
+display_name = "Castle lookout"
+approach_x = 1110.0
+reach_radius = 72.0
+content_key = &"wing"
 
 [node name="ServiceGate" parent="." instance=ExtResource("11_hotspot")]
 position = Vector2(1322, 888)
@@ -103,7 +121,7 @@ content_key = &"gate"
 sprite_frames = ExtResource("8_gate")
 centered = false
 offset = Vector2(-395, -527)
-scale = Vector2(0.27, 0.27)
+scale = Vector2(0.45, 0.45)
 animation = &"default"
 
 [node name="Kath" parent="." instance=ExtResource("5_kath")]
@@ -124,3 +142,5 @@ texture = ExtResource("4_front")
 centered = false
 
 [node name="HallUI" parent="." instance=ExtResource("7_ui")]
+prologue_captions = true
+use_proximity_icons = true

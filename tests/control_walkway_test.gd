@@ -109,7 +109,7 @@ func _run() -> void:
 	road.kath.position.x = 1580.0
 	road.kath.position.y = road.kath.floor_height_at(1580.0)
 	road._process(0.016)
-	if road.mode != &"roam" or not road.ui.prompt.visible or road.ui.chapter_end.visible:
+	if road.mode != &"roam" or not road.roam_icon.visible or road.roam_icon.kind != &"travel" or road.ui.chapter_end.visible:
 		_fail("The inverted road still reopened the Prologue Complete card.")
 		return
 	road._unhandled_input(_key(KEY_E))

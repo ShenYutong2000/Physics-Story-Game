@@ -3,7 +3,6 @@ extends "res://tests/support/story_test.gd"
 const HALL: PackedScene = preload("res://scenes/library_hall.tscn")
 const UPPER: PackedScene = preload("res://scenes/upper_stacks.tscn")
 const FLOOR_Y := 708.0
-const CASE_X := 1012.0
 const LADDER_START_X := 1198.0
 
 
@@ -45,31 +44,50 @@ func _run() -> void:
 		or absf(upper.wick.moth.scale.y * 829.0 - 130.0) > 0.2:
 		_fail("Kath or Wick lost the shared character scale.")
 		return
-	upper._close_dialogue(false)
-
-	# Roof inspection, cancellable note additions, and the leak response.
-	upper.kath.position.x = 1400.0
-	upper._process(0.0)
-	upper._unhandled_input(_key(KEY_E))
-	if upper.mode != &"dialogue" or not upper.leak_inspected:
-		_fail("The roof seam did not produce its inspection dialogue.")
+	if upper.mode != &"roam" or state.flags.get("line_D12", false):
+		_fail("Entry should leave control live and wait for a floor impact.")
 		return
-	upper._close_dialogue(false)
+	upper.kath.position.x = upper.WET_BOOKS_X
 	_act(upper)
+	if not upper.leak_inspected or upper.mode != &"roam":
+		_fail("The optional lower-shelf inspection blocked movement or did not register.")
+		return
+	upper.kath.position.x = upper.placed_x
+	_act(upper)
+	await _push_bucket_right_to_leak(upper)
+	_act(upper)
+	if upper.mode != &"roam" or state.has_note(&"leak-observation"):
+		_fail("Setting down the bucket should wait for a drop before recording evidence.")
+		return
+	await create_timer(2.8).timeout
 	if not state.flags.get("stacks_bucket_moved", false) or not state.has_note(&"leak-observation"):
-		_fail("Moving the bucket did not persist its state and add one observation.")
+		_fail("A drop hitting the placed bucket did not record the leak.")
 		return
-	upper._process(0.4)
-	if not upper.rain_drop.visible or upper.ripple.position.y >= FLOOR_Y - 30.0:
-		_fail("The leak stopped visually instead of continuing into the bucket.")
-		return
-	_act(upper)
-	if state.notes.filter(func(note: Dictionary) -> bool: return note["id"] == &"leak-observation").size() != 1:
-		_fail("Repeating the bucket interaction duplicated its note.")
-		return
-	upper._close_dialogue(false)
 
 	# A misaligned ladder cannot reach the case; pushing and locking aligns it.
+	state.flags["stacks_sketches_done"] = true
+	state.flags["line_D19"] = true
+	upper.ui.hide_caption()
+	if upper.case_sprite.visible or upper.damp_shelf.progress != 0.0:
+		_fail("The box was visible before the books fell.")
+		return
+	upper._process(0.0)
+	if upper.mode != &"case_discovery":
+		_fail("Completing the notebook did not lead to the shelf discovery.")
+		return
+	upper.set_process(false)
+	await create_timer(0.36).timeout
+	var hidden_captured := await _capture("s03-01-books-conceal-box")
+	upper.set_process(true)
+	if not hidden_captured:
+		return
+	await create_timer(2.10).timeout
+	if upper.mode != &"roam" or not upper._case_revealed() or upper.case_open \
+			or not state.flags.get("line_D19_BOX", false) or upper.damp_shelf.progress != 1.0:
+		_fail("The discovery did not settle the books, reveal the box and return control.")
+		return
+	if not await _capture("s03-03-box-revealed"):
+		return
 	upper.kath.position.x = LADDER_START_X - 72.0
 	_act(upper)
 	if upper.kath.locomotion_mode != &"push":
@@ -78,6 +96,10 @@ func _run() -> void:
 	Input.action_press("move_left")
 	for i in 20:
 		await physics_frame
+	await process_frame
+	if not upper.ladder_pose.visible or upper.ladder_pose.frame not in [3, 4]:
+		_fail("Moving away from the ladder did not play the backward step.")
+		return
 	Input.action_release("move_left")
 	await process_frame
 	_act(upper)
@@ -104,20 +126,34 @@ func _run() -> void:
 	if upper.kath.locomotion_mode != &"walk":
 		_fail("Descending from a misaligned ladder did not return Kath to the floor.")
 		return
+	upper.kath.position.x = upper.ladder.position.x + 80.0
 	_act(upper)
 	if upper.kath.locomotion_mode != &"push":
 		_fail("Kath could not unlock the misaligned ladder for repositioning.")
 		return
 	Input.action_press("move_left")
-	for i in 55:
+	for i in 150:
 		await physics_frame
+		if upper.ladder.position.x <= upper.CASE_X + 13.0:
+			break
+	if upper.ladder_pose.frame not in [1, 2]:
+		_fail("Moving toward the shelf did not play the forward push step.")
+		return
 	Input.action_release("move_left")
+	# Window resize frames must not move the ladder past the docking range.
+	upper.set_process(false)
+	upper.kath.set_physics_process(false)
+	var push_captured := await _capture("s03-04-push-ladder")
+	upper.kath.set_physics_process(true)
+	upper.set_process(true)
+	if not push_captured:
+		return
 	await process_frame
-	if absf(upper.ladder.position.x - CASE_X) > 5.0:
+	if not upper._ladder_at_case():
 		_fail("A/D or arrow movement did not roll the ladder beneath the case.")
 		return
 	_act(upper)
-	if upper.kath.locomotion_mode != &"walk" or absf(upper.ladder.position.x - CASE_X) > 5.0:
+	if upper.kath.locomotion_mode != &"walk" or not is_equal_approx(upper.ladder.position.x, upper.CASE_X):
 		_fail("Locking the aligned ladder did not preserve its position.")
 		return
 	_act(upper)
@@ -125,7 +161,7 @@ func _run() -> void:
 		_fail("An aligned, locked ladder did not allow climbing.")
 		return
 	Input.action_press("move_up")
-	for i in 120:
+	for i in 34:
 		await physics_frame
 	Input.action_release("move_up")
 	_act(upper)
@@ -139,24 +175,39 @@ func _run() -> void:
 		return
 	upper._unhandled_input(_key(KEY_ESCAPE))
 	Input.action_press("move_up")
-	for i in 20:
+	for i in 50:
 		await physics_frame
 	Input.action_release("move_up")
-	_act(upper)
-	if not upper.case_open or upper.case_sprite.frame != 1:
-		_fail("The reachable wooden case did not open into its note state.")
+	await process_frame
+	if upper.case_open or not upper.case_sprite.visible or not upper.roam_icon.visible or upper.roam_icon.kind != &"operate" or upper.ui.prompt.visible:
+		_fail("The stable rung did not show the action for the revealed box.")
 		return
-	upper._close_dialogue(false)
+	if not await _capture("s03-05-open-box-prompt"):
+		return
 	_act(upper)
-	if upper.mode != &"paper" or not upper.ui.torn_page.visible:
-		_fail("The note close-up did not open.")
+	if upper.mode != &"shelf_reach":
+		_fail("One interaction at the stable rung did not start opening the box.")
+		return
+	if not capture_dir.is_empty():
+		await create_timer(0.38).timeout
+		upper.shelf_motion.pause()
+		var lid_captured := await _capture("s03-06-kath-lifts-lid")
+		upper.shelf_motion.play()
+		if not lid_captured:
+			return
+	await create_timer(0.72).timeout
+	if upper.mode != &"paper" or not upper.ui.torn_page.visible or not upper.case_open or upper.case_sprite.frame != 1:
+		_fail("Opening the reachable box once did not show the note close-up.")
+		return
+	if not await _capture("s03-07-torn-page"):
 		return
 	var page_sketch: Node = upper.ui.torn_page.get_node("PagePanel/IncompleteHoistSketch")
 	if page_sketch.get_child_count() < 2:
 		_fail("The torn page close-up is missing its incomplete hoist sketch.")
 		return
+	var paper_rung: float = upper.kath.position.y
 	upper._unhandled_input(_key(KEY_ESCAPE))
-	if state.has_note(&"newton-note") or upper.case_sprite.frame != 1 or upper.mode != &"roam":
+	if state.has_note(&"newton-note") or upper.case_sprite.frame != 1 or upper.mode != &"roam" or upper.kath.position.y != paper_rung:
 		_fail("Escaping the note close-up incorrectly collected or removed the page.")
 		return
 	_act(upper)
@@ -164,27 +215,24 @@ func _run() -> void:
 	if not state.has_note(&"newton-note") or upper.case_sprite.frame != 2 or not state.flags.get("stacks_page_collected", false):
 		_fail("Confirming the page did not record it and empty the case.")
 		return
-	if upper.mode != &"dialogue" or upper.dialogue_lines[0] != "This is my handwriting. I need to compare it with my notebook.":
+	if not upper.pending_story_lines.has("D22") and not state.flags.get("line_D22", false):
 		_fail("The one-time closing line did not play after collecting the page.")
 		return
 	upper._close_dialogue(false)
 	upper._unhandled_input(_key(KEY_J))
-	if upper.mode != &"journal" or not upper.ui.journal_progress.text.contains("UPPER STACKS  2 / 2"):
-		_fail("Notes did not show the separate completed Upper Stacks checklist.")
+	var notebook: CanvasLayer = upper.personal_notebook
+	if upper.mode != &"journal" or notebook.records.entry.get("id") != &"newton-note":
+		_fail("J did not open the saved torn leaf.")
 		return
-	if not upper.ui.journal_progress.text.contains("OBSERVATION THREAD") or not upper.ui.journal_progress.text.contains("Needle:") or not upper.ui.journal_progress.text.contains("Leak:") or not upper.ui.journal_progress.text.contains("Torn page:"):
-		_fail("Notes did not connect the machine reading, leak and torn page as observations.")
-		return
+	var newest: int = notebook.page_index
+	upper._unhandled_input(_key(KEY_UP))
 	upper._unhandled_input(_key(KEY_ENTER))
-	if upper.mode != &"paper":
-		_fail("The collected page could not be revisited from Notes.")
+	if notebook.page_index != newest or upper.mode != &"journal" or upper.ui.journal != null:
+		_fail("Scrolling or Enter opened the old Records view.")
 		return
-	if not upper.ui.torn_page.visible or upper.ui.torn_page.get_node("PagePanel/IncompleteHoistSketch") != page_sketch:
-		_fail("The Notes view did not reuse the same torn page artwork.")
-		return
-	upper._unhandled_input(_key(KEY_ESCAPE))
-	if upper.mode != &"journal":
-		_fail("The journal page did not return to Notes when closed.")
+	upper._unhandled_input(_key(KEY_LEFT))
+	if notebook.records.entry.get("id") != &"leak-observation":
+		_fail("The leak did not have a separate page before the torn leaf.")
 		return
 	upper._unhandled_input(_key(KEY_J))
 
@@ -209,10 +257,10 @@ func _run() -> void:
 		_fail("Returning to the Upper Stacks replayed the introduction or blocked entry.")
 		return
 	if not state.flags.get("stacks_bucket_moved", false) or upper.case_sprite.frame != 2 \
-		or absf(upper.ladder.position.x - CASE_X) > 5.0:
+		or absf(upper.ladder.position.x - upper.CASE_X) > 5.0:
 		_fail("Bucket, ladder, or page state was lost after a round trip.")
 		return
-	if not upper.rain_drop.visible or upper.ripple.position.y >= FLOOR_Y - 30.0:
+	if not upper.leak.over_mouth(upper.bucket.position.x) or not upper.leak.drop.visible:
 		_fail("The caught leak did not remain visible after re-entering the stacks.")
 		return
 	print("WEEK4_SMOKE_OK: gated entry, leak, ladder, climb, page cancel/collect/revisit, return state")

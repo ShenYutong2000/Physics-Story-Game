@@ -11,18 +11,17 @@ func _run() -> void:
 	root.add_child(machine)
 	current_scene = machine
 	await process_frame
-	machine.kath.position.x = 1540.0
-	machine._inspect(machine.service_road_exit)
-	if current_scene != machine or machine.mode != &"dialogue":
+	machine.kath.position.x = machine.service_road_exit.approach_x
+	machine._unhandled_input(_mouse_button(Vector2(1565, 640), true))
+	if current_scene != machine or machine.mode != &"roam" or machine.ui.caption_text.text != machine.Lines.text("D_MACHINE_RESPONSE_FIRST"):
 		_fail("The Service Road must remain locked until the incident is complete.")
 		return
-	machine._close_dialogue(false)
 	state.flags["incident_complete"] = true
 	if not state.transition_castle_pose(&"tilted"):
 		_fail("The completed prologue could not enter the shared tilted castle pose.")
 		return
-	machine._inspect(machine.service_road_exit)
-	await process_frame
+	machine._unhandled_input(_mouse_button(Vector2(1565, 640), true))
+	await scene_changed
 	var road = current_scene
 	if road == null or road.name != "ServiceRoad" or road.kath.position.x != 150.0:
 		_fail("The completed incident did not open the road at its left entrance.")
@@ -30,13 +29,21 @@ func _run() -> void:
 	if not is_equal_approx(road.castle_wing_pivot.rotation, state.castle_pose_angle_radians()):
 		_fail("The Service Road wing did not read its angle from shared castle pose state.")
 		return
+	const Rail := preload("res://scripts/castle_bridge_span.gd")
+	var wing: Sprite2D = road.castle_wing_pivot.get_node("WingSprite")
+	if wing.texture != Rail.WING or wing.offset != Rail.ART_OFFSET or wing.scale != Vector2.ONE * Rail.WING_SCALE \
+		or road.castle_wing_pivot.position != Rail.CENTER:
+		_fail("The road and machine window no longer share the same wing and rail registration.")
+		return
 	if not is_equal_approx(road.kath.position.y, road.kath.floor_height_at(150.0)):
 		_fail("Kath did not spawn on the sloped road floor.")
 		return
 	if is_equal_approx(road.kath.floor_height_at(150.0), road.kath.floor_height_at(1500.0)):
 		_fail("The Service Road floor did not change height along its slope.")
 		return
-	road._close_dialogue(false)
+	if road.mode != &"roam" or not road.kath.controls_enabled:
+		_fail("Arriving on the road held movement for dialogue.")
+		return
 	road.kath.position.x = 482.0
 	road._inspect(road.get_node("RoadSign"))
 	road._advance_dialogue()
@@ -46,31 +53,25 @@ func _run() -> void:
 		return
 	road.kath.position.x = 900.0
 	road._inspect(road.get_node("SlackCable"))
-	road._advance_dialogue()
-	road._advance_dialogue()
-	if not state.has_note(&"road-gravity-observation"):
-		_fail("Inspecting the hanging cable did not add the observation.")
+	await create_timer(1.52).timeout
+	if not state.has_note(&"road-gravity-observation") or state.has_note(&"road-wing-observation"):
+		_fail("The hanging cable should record itself independently of the wing.")
 		return
-	var cable_note := state.notes.back() as Dictionary
-	if not String(cable_note.get("body", "")).contains("remains tilted") \
-		or String(cable_note.get("body", "")).contains("upside down"):
-		_fail("The road observation did not describe the tilted wing without claiming inversion.")
-		return
-	road.kath.position.x = 1322.0
-	road._inspect(road.get_node("ServiceGate"))
+	road._unhandled_input(_key(KEY_ESCAPE))
+	road.kath.position.x = 1210.0
+	road._unhandled_input(_key(KEY_E))
+	await _hold_on(road, KEY_E, 0.82)
+	await create_timer(1.28).timeout
 	if not state.flags.get("service_gate_open", false) or road.gate.frame != 1 or road.kath.right_limit < 1570.0:
 		_fail("Opening the service gate did not persist or clear the road boundary.")
 		return
-	road._close_dialogue(false)
 	road.kath.position.x = 1580.0
 	road._process(0.016)
-	if road.mode != &"dialogue" or not state.flags.get("service_road_end_reached", false) or not state.has_note(&"service-road-arrival"):
-		_fail("The first castle arrival did not record its one-time observation and dialogue.")
+	if road.mode != &"roam" or state.flags.get("prologue_complete", false):
+		_fail("The first castle arrival missed its free-moving vista beat.")
 		return
-	road._advance_dialogue()
-	road._advance_dialogue()
-	road._process(0.016)
-	if road.mode != &"chapter_end" or not road.ui.chapter_end.visible:
+	road._process(road.END_BEAT)
+	if road.mode != &"chapter_end" or not road.ui.chapter_end.visible or not state.flags.get("prologue_complete", false) or not state.has_note(&"service-road-arrival"):
 		_fail("Reaching the road end did not display the chapter handoff card.")
 		return
 	road._unhandled_input(_key(KEY_ESCAPE))
@@ -84,7 +85,7 @@ func _run() -> void:
 	road.kath.position.x = 1580.0
 	road._process(0.016)
 	road._unhandled_input(_key(KEY_ENTER))
-	await process_frame
+	await scene_changed
 	var control = current_scene
 	if control == null or control.name != "CastleControlWalkway" \
 		or not state.flags.get("control_walkway_intro_seen", false):
@@ -115,7 +116,7 @@ func _run() -> void:
 		return
 	control.kath.position.x = 150.0
 	control._unhandled_input(_key(KEY_E))
-	await process_frame
+	await scene_changed
 	road = current_scene
 	if road == null or road.name != "ServiceRoad" \
 		or not is_equal_approx(road.kath.position.x, 1510.0):
@@ -127,13 +128,13 @@ func _run() -> void:
 		return
 	road.kath.position.x = 100.0
 	road._inspect(road.get_node("MachineDoor"))
-	await process_frame
+	await scene_changed
 	machine = current_scene
 	if machine == null or machine.name != "MachineRoom" or not is_equal_approx(machine.kath.position.x, 1510.0):
 		_fail("The road return did not place Kath beside the Machine Room exit.")
 		return
 	machine._inspect(machine.service_road_exit)
-	await process_frame
+	await scene_changed
 	road = current_scene
 	if road == null or road.name != "ServiceRoad" or not is_equal_approx(road.kath.position.x, 150.0):
 		_fail("The Machine Room exit did not return Kath to the road entrance.")
@@ -147,14 +148,14 @@ func _run() -> void:
 		_fail("Returning to the road should reopen the card without repeating the first-arrival dialogue or note.")
 		return
 	road._unhandled_input(_key(KEY_ENTER))
-	await process_frame
+	await scene_changed
 	control = current_scene
 	if control == null or control.name != "CastleControlWalkway" or control.mode != &"roam":
 		_fail("Re-entering the control walkway replayed its first-arrival dialogue.")
 		return
 	control.kath.position.x = 150.0
 	control._unhandled_input(_key(KEY_E))
-	await process_frame
+	await scene_changed
 	road = current_scene
 	if road == null or road.name != "ServiceRoad" or road.mode != &"roam":
 		_fail("Repeated control walkway travel did not restore the road.")

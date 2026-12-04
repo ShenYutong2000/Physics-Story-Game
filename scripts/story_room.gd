@@ -12,6 +12,13 @@ extends Node2D
 ##   _complete_dialogue_action(id) follow-up after a finished dialogue
 ##   _close_saved_page()           leaving the torn page view
 
+const Lines = preload("res://scripts/prologue_lines.gd")
+const PersonalNotebook := preload("res://scripts/hall_round_book.gd")
+const ProximityIcon := preload("res://scripts/hall_interaction_icon.gd")
+const PROLOGUE_ROOMS := [
+	"library_hall.tscn", "machine_room.tscn", "upper_stacks.tscn", "kath_room.tscn", "service_road.tscn",
+]
+
 const PENCIL_SOUND: AudioStream = preload("res://prologue-asset-pack-v1/audio/pencil-write.wav")
 const PRESTORM_CITY: Texture2D = preload("res://prologue-asset-pack-v1/hall-closeups-v2/archive-prestorm-city.png")
 const RAIN_CITY: Texture2D = preload("res://prologue-asset-pack-v1/far/archive-night-city.png")
@@ -36,6 +43,9 @@ var pending_dialogue_action: StringName = &""
 var pending_note: Dictionary = {}
 var page_from_journal := false
 var effects_player: AudioStreamPlayer
+var personal_notebook: CanvasLayer
+var roam_icon: Sprite2D
+var proximity_layer: CanvasLayer
 
 
 func _exit_tree() -> void:
@@ -49,9 +59,13 @@ func _exit_tree() -> void:
 func _set_mode(value: StringName) -> void:
 	mode = value
 	kath.controls_enabled = mode == &"roam"
+	if roam_icon != null and mode != &"roam":
+		roam_icon.hide()
 
 
 func _close_overlay() -> void:
+	if personal_notebook != null:
+		personal_notebook.hide_view()
 	ui.hide_modals()
 	pending_dialogue_action = &""
 	pending_note = {}
@@ -86,6 +100,17 @@ func _start_dialogue(lines: Array[String], completion_action: StringName = &"", 
 func _start_note_dialogue(note_id: StringName, title: String, body: String, lines: Array[String]) -> void:
 	_start_dialogue(lines)
 	pending_note = {"id": note_id, "title": title, "body": body}
+
+
+## Kath says one line by Dialogue ID as a caption that never blocks the player.
+## With `once`, a line already heard in this journey stays silent. Returns true if shown.
+func _say(line_id: String, once: bool = true) -> bool:
+	var key := "line_" + line_id
+	if once and bool(state.flags.get(key, false)):
+		return false
+	state.flags[key] = true
+	ui.show_caption(Lines.text(line_id))
+	return true
 
 
 func _show_dialogue_line() -> void:
@@ -124,6 +149,14 @@ func _open_journal() -> void:
 
 
 func _show_journal() -> void:
+	if scene_file_path.get_file() in PROLOGUE_ROOMS:
+		ui.hide_modals()
+		ui.hide_prompt()
+		if personal_notebook == null:
+			personal_notebook = PersonalNotebook.new()
+			add_child(personal_notebook)
+		personal_notebook.open_records(state)
+		return
 	ui.show_journal()
 
 
@@ -139,6 +172,40 @@ func _close_saved_page() -> void:
 
 
 # --- Hotspots ----------------------------------------------------------------
+
+func _new_proximity_icon() -> Sprite2D:
+	if proximity_layer == null:
+		proximity_layer = CanvasLayer.new()
+		proximity_layer.layer = 35
+		add_child(proximity_layer)
+	var icon := ProximityIcon.new()
+	proximity_layer.add_child(icon)
+	return icon
+
+
+func _proximity_target() -> Dictionary:
+	return {}
+
+
+func _update_proximity_icon() -> void:
+	if roam_icon == null:
+		roam_icon = _new_proximity_icon()
+	var target := _proximity_target() if mode == &"roam" and not ui.guidance_suppressed else {}
+	if target.is_empty():
+		roam_icon.hide()
+		return
+	var key: String = "" if state.flags.get("hall_interact_key_learned", false) else settings.key_label("interact")
+	roam_icon.present(target.kind, get_canvas_transform() * (target.anchor as Vector2), key)
+
+
+func _click_proximity_icon(event: InputEvent) -> bool:
+	if mode != &"roam" or roam_icon == null or not event is InputEventMouseButton:
+		return false
+	if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT or not roam_icon.hit(event.position) or _proximity_target().is_empty():
+		return false
+	_interact()
+	return true
+
 
 func nearest_hotspot(feet_x: float) -> Node:
 	var best: Node = null
@@ -225,7 +292,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# Travel can remove this room from the tree while the event is handled.
 	var viewport := get_viewport()
-	if _room_input(event) or _shared_input(event):
+	if _click_proximity_icon(event) or _room_input(event) or _shared_input(event):
 		viewport.set_input_as_handled()
 
 
@@ -241,7 +308,14 @@ func _shared_input(event: InputEvent) -> bool:
 	match mode:
 		&"roam":
 			if event.is_action_pressed("interact"):
+				var taught: bool = event is InputEventKey and not state.flags.get("hall_interact_key_learned", false) and not _proximity_target().is_empty()
+				if taught:
+					# A travel action can save and leave this room synchronously.
+					state.flags["hall_interact_key_learned"] = true
 				_interact()
+				if taught and is_inside_tree() and mode != &"travel":
+					state.save_checkpoint(scene_file_path)
+					_update_proximity_icon()
 				return true
 			if event.is_action_pressed("toggle_journal"):
 				_open_journal()
@@ -253,6 +327,10 @@ func _shared_input(event: InputEvent) -> bool:
 		&"journal":
 			if event.is_action_pressed("toggle_journal"):
 				_close_overlay()
+				return true
+			if personal_notebook != null:
+				if event.is_action_pressed("move_left") or event.is_action_pressed("move_right"):
+					personal_notebook.turn_page(-1 if event.is_action_pressed("move_left") else 1)
 				return true
 			if event.is_action_pressed("advance_dialogue") and state.has_note(&"newton-note"):
 				_open_saved_page()

@@ -1,16 +1,20 @@
 extends CanvasLayer
 ## Shared story UI for the prologue and Chapter I.
 
+const Type := preload("res://scripts/prologue_typography.gd")
+
 const StoryGuide = preload("res://scripts/story_guide.gd")
 
 const NOTEBOOK_TEXTURE: Texture2D = preload("res://prologue-asset-pack-v1/ui/notebook-panel.png")
-const GAUGE_TEXTURE: Texture2D = preload("res://prologue-asset-pack-v1/props/gauge-face.png")
+const ARCHIVE_SKETCH: Texture2D = preload("res://prologue-asset-pack-v1/ui/grand-archive-sketch.png")
 const NEWTON_NOTE_TEXTURE: Texture2D = preload("res://prologue-asset-pack-v1/props/newton-note.png")
-const CASTLE_WING_TEXTURE: Texture2D = preload("res://prologue-asset-pack-v1/props/castle-wing-upright.png")
-const SERVICE_ROAD_FAR: Texture2D = preload("res://prologue-asset-pack-v1/far/05-service-road-far.png")
 const INK := Color("2b304c")
 const CREAM := Color("fff4db")
 const GOLD := Color("f5dba6")
+const PROLOGUE_CAPTION_FONT: Font = Type.HANDWRITING
+
+@export var prologue_captions := false
+@export var use_proximity_icons := false
 
 @onready var story: Node = get_node("/root/PrologueState")
 @onready var settings: Node = get_node("/root/GameSettings")
@@ -27,9 +31,6 @@ var dialogue_tail: Polygon2D
 var dialogue_tail_outline: Line2D
 var dialogue_text: Label
 var dialogue_continue: Label
-var gauge_inspection: Control
-var gauge_status: Label
-var gauge_instruction: Label
 var journal: Control
 var journal_progress: Label
 var journal_progress_scroll: ScrollContainer
@@ -37,7 +38,6 @@ var journal_scroll: ScrollContainer
 var journal_entries: RichTextLabel
 var torn_page: Control
 var torn_page_instruction: Label
-var notebook_comparison: Control
 var chapter1_notebook: Control
 var shaft_winch: Control
 var shaft_winch_status: Label
@@ -56,19 +56,23 @@ var engine_title: Label
 var engine_body: Label
 var engine_status: Label
 var engine_footer: Label
-var emergency_console: Control
-var emergency_status: Label
-var emergency_selection: Label
-var castle_rotation: Control
 var chapter_end: Control
 var chapter1_end: Control
 var pause_menu: Control
 var pause_save_error: Label
 var hint_deadline: int = 0
+## Kath's passing thoughts: shown above every close-up, never blocking input.
+var caption_layer: CanvasLayer
+var caption_panel: Panel
+var caption_text: Label
+var caption_started := 0
+var caption_deadline := 0
+var caption_bottom := 916.0
 var objective_id := ""
 var objective_idle_seconds := 0.0
 var objective_reminder_shown := false
 var hint_level := 0
+var guidance_suppressed := false
 
 
 func _ready() -> void:
@@ -92,11 +96,15 @@ func _ready() -> void:
 	hint.add_theme_constant_override("shadow_offset_x", 2)
 	hint.add_theme_constant_override("shadow_offset_y", 3)
 	hint.visible = false
+	if prologue_captions:
+		Type.control(prompt)
+		Type.control(hint, Type.RETURN_SIZE)
 
-	for i in 2:
-		var marker := _make_discovery_marker(canvas)
-		marker.visible = false
-		discovery_markers.append(marker)
+	if not use_proximity_icons:
+		for i in 2:
+			var marker := _make_discovery_marker(canvas)
+			marker.visible = false
+			discovery_markers.append(marker)
 	guide_bubble = Panel.new()
 	guide_bubble.size = Vector2(590, 140)
 	guide_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,101 +154,15 @@ func _ready() -> void:
 	dialogue.add_child(dialogue_tail_outline)
 	dialogue_text = _label(dialogue_panel, Rect2(34, 22, 692, 122), "", 29, INK)
 	dialogue_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if prologue_captions:
+		dialogue_text.add_theme_font_override("font", Type.HANDWRITING)
+		dialogue_text.add_theme_font_size_override("font_size", Type.CAPTION_SIZE)
 	dialogue_continue = _label(dialogue_panel, Rect2(490, 145, 234, 28), "ENTER  ›", 18, INK)
 	dialogue_continue.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	dialogue.visible = false
 
-	gauge_inspection = Control.new()
-	gauge_inspection.name = "GaugeInspection"
-	gauge_inspection.size = Vector2(1672, 941)
-	gauge_inspection.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(gauge_inspection)
-	_dim(gauge_inspection)
-	var gauge_panel := Panel.new()
-	gauge_panel.position = Vector2(266, 146)
-	gauge_panel.size = Vector2(1140, 650)
-	gauge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gauge_style := StyleBoxFlat.new()
-	gauge_style.bg_color = Color("f7edda")
-	gauge_style.border_color = INK
-	gauge_style.set_border_width_all(5)
-	gauge_style.set_corner_radius_all(18)
-	gauge_style.shadow_color = Color(INK, 0.6)
-	gauge_style.shadow_size = 14
-	gauge_panel.add_theme_stylebox_override("panel", gauge_style)
-	gauge_inspection.add_child(gauge_panel)
-	_texture(gauge_panel, GAUGE_TEXTURE, Rect2(90, 130, 470, 361))
-	var dial_center := Vector2(325, 310)
-	var old_mark := Line2D.new()
-	old_mark.position = dial_center
-	old_mark.points = PackedVector2Array([Vector2.ZERO, Vector2(126, 0)])
-	old_mark.rotation = -1.5
-	old_mark.width = 5.0
-	old_mark.default_color = Color("697087")
-	old_mark.antialiased = true
-	gauge_panel.add_child(old_mark)
-	var live_needle := Line2D.new()
-	live_needle.position = dial_center
-	live_needle.points = PackedVector2Array([Vector2.ZERO, Vector2(137, 0)])
-	live_needle.rotation = -1.22
-	live_needle.width = 7.0
-	live_needle.default_color = Color("942f48")
-	live_needle.antialiased = true
-	gauge_panel.add_child(live_needle)
-	var hub := Panel.new()
-	hub.position = dial_center - Vector2(12, 12)
-	hub.size = Vector2(24, 24)
-	hub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hub_style := StyleBoxFlat.new()
-	hub_style.bg_color = Color("c8943e")
-	hub_style.set_corner_radius_all(12)
-	hub.add_theme_stylebox_override("panel", hub_style)
-	gauge_panel.add_child(hub)
-	_label(gauge_panel, Rect2(625, 105, 450, 52), "MACHINE ROOM · DIAL", 28, INK)
-	_label(gauge_panel, Rect2(625, 176, 450, 55), "LAST ENTRY", 20, Color("697087"))
-	_label(gauge_panel, Rect2(625, 220, 450, 58), "Pencil mark: one division lower", 25, INK)
-	_label(gauge_panel, Rect2(625, 312, 450, 55), "CURRENT NEEDLE", 20, Color("942f48"))
-	gauge_status = _label(gauge_panel, Rect2(625, 357, 450, 92), "Below the red sector. Compare it with the mark before writing.", 25, INK)
-	gauge_instruction = _label(gauge_panel, Rect2(625, 535, 450, 42), "ENTER  RECORD READING", 20, INK)
-	_label(gauge_panel, Rect2(625, 580, 450, 38), "ESC  BACK", 18, Color("697087"))
-	gauge_inspection.visible = false
-
-	journal = Control.new()
-	journal.name = "Journal"
-	journal.size = Vector2(1672, 941)
-	journal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(journal)
-	_dim(journal)
-	_texture(journal, NOTEBOOK_TEXTURE, Rect2(240, 105, 1192, 795))
-	_label(journal, Rect2(380, 227, 430, 58), "EVENING ROUNDS", 33, INK)
-	journal_progress_scroll = ScrollContainer.new()
-	journal_progress_scroll.position = Vector2(383, 310)
-	journal_progress_scroll.size = Vector2(440, 390)
-	journal_progress_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	journal_progress_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	journal.add_child(journal_progress_scroll)
-	journal_progress = _label(journal_progress_scroll, Rect2(0, 0, 418, 390), "0 / 3 inspected", 25, INK)
-	journal_progress.custom_minimum_size = Vector2(418, 390)
-	journal_progress.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_label(journal, Rect2(884, 220, 400, 48), "OBSERVATIONS", 30, INK)
-	journal_scroll = ScrollContainer.new()
-	journal_scroll.position = Vector2(879, 292)
-	journal_scroll.size = Vector2(414, 390)
-	journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	journal_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	journal.add_child(journal_scroll)
-	journal_entries = RichTextLabel.new()
-	journal_entries.fit_content = true
-	journal_entries.scroll_active = false
-	journal_entries.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	journal_entries.add_theme_font_size_override("normal_font_size", 25)
-	journal_entries.add_theme_color_override("default_color", INK)
-	journal_entries.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	journal_entries.custom_minimum_size.x = 390.0
-	journal_entries.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	journal_scroll.add_child(journal_entries)
-	_label(journal, Rect2(578, 700, 505, 40), "J / ESC   CLOSE  ·  ↑ / ↓ SCROLL  ·  ENTER PAGE", 18, INK)
-	journal.visible = false
+	if not prologue_captions:
+		_build_chapter_journal(canvas)
 
 	torn_page = Control.new()
 	torn_page.name = "TornPage"
@@ -264,37 +186,16 @@ func _ready() -> void:
 	torn_page.add_child(page_panel)
 	_texture(page_panel, NEWTON_NOTE_TEXTURE, Rect2(54, 78, 490, 560))
 	_add_incomplete_hoist_sketch(page_panel)
-	_label(page_panel, Rect2(584, 69, 520, 52), "A PAGE FROM KATH'S OLD NOTES", 27, INK)
+	var page_title := _label(page_panel, Rect2(584, 69, 520, 52), "A PAGE FROM KATH'S OLD NOTES", 27, INK)
 	var equation := _label(page_panel, Rect2(584, 128, 520, 66), "F = ma", 43, INK)
 	equation.add_theme_font_size_override("font_size", 43)
-	var page_text := _label(page_panel, Rect2(584, 207, 520, 348), "First measurement wrong. Checked the rope. Still a difference.\n\nDon't erase it. Record the second attempt too.\n\nNext time at the castle, try again.\n\n— Kath", 24, INK)
+	var page_text := _label(page_panel, Rect2(584, 207, 520, 348), "The first mark was wrong.\n\nDon't erase it. Write down the second result too.\n\nNext time at the castle, try again.\n\nKath", 24, INK)
 	page_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	torn_page_instruction = _label(page_panel, Rect2(584, 605, 520, 43), "ENTER  KEEP PAGE     ·     ESC  CLOSE", 20, INK)
+	if prologue_captions:
+		for label: Label in [page_title, equation, page_text]:
+			label.add_theme_font_override("font", Type.HANDWRITING)
+	torn_page_instruction = _label(page_panel, Rect2(584, 548, 520, 43), "ENTER  KEEP PAGE     ·     ESC  CLOSE", 20, INK)
 	torn_page.visible = false
-
-	notebook_comparison = Control.new()
-	notebook_comparison.name = "NotebookComparison"
-	notebook_comparison.size = Vector2(1672, 941)
-	notebook_comparison.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(notebook_comparison)
-	_dim(notebook_comparison)
-	var comparison_panel := Panel.new()
-	comparison_panel.position = Vector2(236, 112)
-	comparison_panel.size = Vector2(1200, 718)
-	comparison_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var comparison_style := StyleBoxFlat.new()
-	comparison_style.bg_color = Color("f7edda")
-	comparison_style.border_color = INK
-	comparison_style.set_border_width_all(5)
-	comparison_style.set_corner_radius_all(18)
-	comparison_panel.add_theme_stylebox_override("panel", comparison_style)
-	notebook_comparison.add_child(comparison_panel)
-	_label(comparison_panel, Rect2(62, 30, 1076, 52), "TWO PAGES · ONE MISSING LEAF", 30, INK)
-	_texture(comparison_panel, NEWTON_NOTE_TEXTURE, Rect2(62, 104, 435, 490))
-	_texture(comparison_panel, NOTEBOOK_TEXTURE, Rect2(560, 104, 575, 490))
-	_label(comparison_panel, Rect2(587, 178, 500, 300), "The torn edge fits the empty place in my notebook.\n\nA route entry remains beneath it: OBSERVATORY CASTLE — return visit pending.\n\nThe handwriting is mine. I still don't know what F = ma means.", 24, INK)
-	_label(comparison_panel, Rect2(300, 620, 600, 45), "ENTER  RECORD MATCH     ·     ESC  CLOSE", 20, INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	notebook_comparison.visible = false
 
 	chapter1_notebook = Control.new()
 	chapter1_notebook.name = "Chapter1Notebook"
@@ -430,57 +331,6 @@ func _ready() -> void:
 	engine_footer = _label(engine_card, Rect2(65, 522, 835, 52), "", 20, GOLD)
 	engine_panel.visible = false
 
-	emergency_console = Control.new()
-	emergency_console.name = "EmergencyConsole"
-	emergency_console.size = Vector2(1672, 941)
-	emergency_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(emergency_console)
-	_dim(emergency_console)
-	var emergency_panel := Panel.new()
-	emergency_panel.position = Vector2(336, 180)
-	emergency_panel.size = Vector2(1000, 580)
-	emergency_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var emergency_style := StyleBoxFlat.new()
-	emergency_style.bg_color = Color("f7edda")
-	emergency_style.border_color = INK
-	emergency_style.set_border_width_all(5)
-	emergency_style.set_corner_radius_all(18)
-	emergency_panel.add_theme_stylebox_override("panel", emergency_style)
-	emergency_console.add_child(emergency_panel)
-	_label(emergency_panel, Rect2(70, 38, 860, 55), "EMERGENCY LINE CONTROL", 31, INK)
-	_label(emergency_panel, Rect2(70, 105, 860, 92), "Archive auxiliary line only: open return lever 2 and isolate lever 4. If the needle keeps rising, stop this drive.", 25, INK)
-	emergency_selection = _label(emergency_panel, Rect2(100, 238, 800, 70), "‹  LEVER 2 · RETURN  ›", 31, INK)
-	emergency_selection.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	emergency_status = _label(emergency_panel, Rect2(90, 340, 820, 90), "Lever 2: pending     ·     Lever 4: pending     ·     Drive: running", 24, INK)
-	emergency_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(emergency_panel, Rect2(100, 470, 800, 44), "← / →  SELECT     ·     E  OPERATE     ·     ESC  CLOSE", 20, INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	emergency_console.visible = false
-
-	castle_rotation = Control.new()
-	castle_rotation.name = "CastleRotation"
-	castle_rotation.size = Vector2(1672, 941)
-	castle_rotation.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(castle_rotation)
-	var rotation_backdrop := TextureRect.new()
-	rotation_backdrop.texture = SERVICE_ROAD_FAR
-	rotation_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rotation_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
-	rotation_backdrop.size = Vector2(1672, 941)
-	rotation_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	castle_rotation.add_child(rotation_backdrop)
-	var rotation_pivot := Node2D.new()
-	rotation_pivot.name = "CastleWingPivot"
-	rotation_pivot.position = Vector2(1480, 185)
-	castle_rotation.add_child(rotation_pivot)
-	var rotation_wing := Sprite2D.new()
-	rotation_wing.texture = CASTLE_WING_TEXTURE
-	rotation_wing.centered = false
-	rotation_wing.scale = Vector2(0.27, 0.27)
-	rotation_wing.position = Vector2(-627.0, -600.0) * rotation_wing.scale
-	rotation_pivot.add_child(rotation_wing)
-	_label(castle_rotation, Rect2(100, 48, 1472, 70), "OBSERVATORY CASTLE · LOCAL CONTROL SIGNAL UNSTABLE", 30, CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	castle_rotation.visible = false
-
 	pause_menu = Control.new()
 	pause_menu.name = "PauseMenu"
 	pause_menu.size = Vector2(1672, 941)
@@ -501,23 +351,6 @@ func _ready() -> void:
 	chapter_end.size = Vector2(1672, 941)
 	chapter_end.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(chapter_end)
-	_dim(chapter_end)
-	var end_panel := Panel.new()
-	end_panel.position = Vector2(336, 250)
-	end_panel.size = Vector2(1000, 440)
-	end_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var end_style := StyleBoxFlat.new()
-	end_style.bg_color = Color("202746")
-	end_style.border_color = Color("c59a58")
-	end_style.set_border_width_all(4)
-	end_style.set_corner_radius_all(14)
-	end_panel.add_theme_stylebox_override("panel", end_style)
-	chapter_end.add_child(end_panel)
-	_label(end_panel, Rect2(70, 70, 860, 48), "FOOTNOTES TO THE WORLD", 25, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(end_panel, Rect2(70, 150, 860, 90), "CHAPTER I", 34, CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(end_panel, Rect2(70, 230, 860, 85), "UPSIDE-DOWN CASTLE", 46, CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(end_panel, Rect2(70, 335, 860, 38), "PROLOGUE COMPLETE", 22, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(end_panel, Rect2(70, 385, 860, 38), "ENTER  CONTROL WALKWAY     ·     ESC  SERVICE ROAD", 20, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chapter_end.visible = false
 
 	chapter1_end = Control.new()
@@ -544,17 +377,51 @@ func _ready() -> void:
 	_label(chapter1_panel, Rect2(120, 438, 840, 38), "ENTER / ESC  RETURN TO THE CASTLE", 21, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chapter1_end.visible = false
 
+	caption_layer = CanvasLayer.new()
+	caption_layer.name = "CaptionLayer"
+	caption_layer.layer = 40
+	add_child(caption_layer)
+	caption_panel = Panel.new()
+	caption_panel.name = "Caption"
+	caption_panel.size = Vector2(980, 112)
+	caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var caption_style := StyleBoxFlat.new()
+	caption_style.bg_color = Color(0.035, 0.05, 0.11, 0.84)
+	caption_style.border_color = Color(GOLD, 0.4)
+	caption_style.set_border_width_all(1)
+	caption_style.set_corner_radius_all(14)
+	caption_panel.add_theme_stylebox_override("panel", caption_style)
+	caption_layer.add_child(caption_panel)
+	caption_text = _label(caption_panel, Rect2(30, 8, 920, 96), "", 27, CREAM)
+	caption_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption_panel.visible = false
+
 
 func _process(delta: float) -> void:
+	if caption_panel.visible:
+		_position_caption()
+		var now := Time.get_ticks_msec()
+		if now >= caption_deadline:
+			caption_panel.visible = false
+		else:
+			caption_panel.modulate.a = minf(clampf((now - caption_started) / 250.0, 0.0, 1.0), clampf((caption_deadline - now) / 400.0, 0.0, 1.0))
 	if hint.visible and Time.get_ticks_msec() >= hint_deadline:
 		hint.visible = false
 	if guide_bubble.visible and Time.get_ticks_msec() >= guide_deadline:
 		guide_bubble.visible = false
+	if guidance_suppressed:
+		hide_prompt()
+		hint.visible = false
+		guide_bubble.visible = false
+		_hide_discovery()
+		return
 	var objective := _sync_objective()
 	var scene := get_parent()
 	if objective.is_empty() or scene == null or scene.get("mode") != &"roam":
 		_hide_discovery()
 		guide_bubble.visible = false
+		return
+	if use_proximity_icons:
 		return
 	_update_discovery(scene, objective)
 	if not settings.hints_enabled:
@@ -576,7 +443,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not settings.hints_enabled or not event.is_action_pressed("request_hint") or (event is InputEventKey and event.echo):
+	if guidance_suppressed or not settings.hints_enabled or not event.is_action_pressed("request_hint") or (event is InputEventKey and event.echo):
 		return
 	var scene := get_parent()
 	if scene == null or scene.get("mode") != &"roam":
@@ -591,7 +458,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	story.guide_reminder_shown = true
 	var kath: Node2D = scene.get_node_or_null("Kath")
 	var kath_x := kath.position.x if kath != null else 0.0
-	_show_guide("HINT %d/3 · %s" % [hint_level, StoryGuide.hint_text(story, objective, hint_level, scene.scene_file_path, kath_x)], 11.0)
+	var hint_text: String = scene.contextual_guide_hint(String(objective["id"])) if scene.has_method("contextual_guide_hint") else ""
+	if hint_text.is_empty():
+		hint_text = StoryGuide.hint_text(story, objective, hint_level, scene.scene_file_path, kath_x)
+	_show_guide("HINT %d/3 · %s" % [hint_level, hint_text], 11.0)
 	_point_wick(objective)
 
 
@@ -627,6 +497,8 @@ func _point_wick(objective: Dictionary) -> bool:
 	if target.is_empty():
 		return false
 	var focus: Vector2 = target["position"]
+	if objective["id"] == "notebook":
+		focus = kath.global_position + Vector2(28, -138)
 	if objective["id"] == "page" and kath.get("locomotion_mode") == &"climb":
 		focus = Vector2(1012, 315)
 	if scene.scene_file_path == objective["focus_scene"]:
@@ -681,13 +553,13 @@ func _hide_discovery() -> void:
 
 func _update_discovery(scene: Node, objective: Dictionary) -> void:
 	var kath: Node2D = scene.get_node_or_null("Kath")
-	if kath == null or kath.get("locomotion_mode") == &"push" or (kath.get("locomotion_mode") == &"climb" and not scene.has_method("discovery_candidates")):
+	if objective.get("id", "") == "notebook" or kath == null or kath.get("locomotion_mode") == &"push" or kath.get("locomotion_mode") == &"climb":
 		_hide_discovery()
 		return
 	var nearby: Array[Dictionary] = []
 	var focus: Dictionary = StoryGuide.focus_target(story, objective, scene.scene_file_path, kath.position.x)
 	var focus_id: StringName = focus.get("id", &"")
-	for child in [] if kath.get("locomotion_mode") == &"climb" else scene.get_children():
+	for child in scene.get_children():
 		if not child.has_method("marker_position"):
 			continue
 		# A marker must never promise an E action that nearest_hotspot would reject.
@@ -697,11 +569,6 @@ func _update_discovery(scene: Node, objective: Dictionary) -> void:
 		var discovery_radius: float = child.discovery_radius
 		if distance <= discovery_radius:
 			nearby.append({"distance": distance, "radius": discovery_radius, "position": child.marker_position(), "id": child.interaction_id})
-	if scene.has_method("discovery_candidates"):
-		for item in scene.discovery_candidates():
-			var distance: float = absf(kath.position.x - float(item["x"]))
-			if distance <= 260.0:
-				nearby.append({"distance": distance, "radius": 260.0, "position": item["position"], "id": item.get("id", &"")})
 	nearby.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["id"] == focus_id and b["id"] != focus_id:
 			return true
@@ -720,8 +587,16 @@ func _update_discovery(scene: Node, objective: Dictionary) -> void:
 
 
 func show_prompt(name: String, screen_x: float, action: String = "INSPECT", screen_y: float = 415.0) -> void:
-	prompt.text = "%s  %s  ·  %s" % [settings.key_label("interact"), action, name.to_upper()]
+	if guidance_suppressed:
+		return
+	var verb := action
+	if prologue_captions and not action.is_empty() and not "↓ +" in action:
+		verb = action.left(1).to_upper() + action.substr(1).to_lower()
+	var subject := name if prologue_captions else name.to_upper()
+	prompt.text = "%s  %s  ·  %s" % [settings.key_label("interact"), verb, subject]
 	prompt.position = Vector2(clampf(screen_x - 240.0, 24.0, 1168.0), clampf(screen_y, 24.0, 850.0))
+	if prologue_captions:
+		prompt.add_theme_font_size_override("font_size", Type.fit(Type.CONTROLS, prompt.text, prompt.size.x, Type.ACTION_SIZE))
 	prompt.visible = true
 
 
@@ -730,14 +605,96 @@ func hide_prompt() -> void:
 
 
 func show_hint(message: String, seconds: float = 4.0) -> void:
+	if guidance_suppressed:
+		return
 	guide_bubble.visible = false
 	hint.text = settings.control_text(message)
 	hint_deadline = Time.get_ticks_msec() + int(seconds * 1000.0)
 	hint.visible = true
 
 
+## A short line from Kath that fades by itself. It never takes control away,
+## so it can follow an action inside a close-up or a step in the room.
+func show_caption(line: String, seconds: float = -1.0) -> void:
+	if line.is_empty():
+		return
+	if prologue_captions:
+		caption_text.add_theme_font_override("font", PROLOGUE_CAPTION_FONT)
+	var scene := get_parent()
+	var width := 1080.0 if prologue_captions else 980.0
+	var close_shot: Node = scene.get_node_or_null("HallPropFocus") if scene != null else null
+	if close_shot != null and close_shot.visible and close_shot.keys_view.visible:
+		# Keep the archive-name line below the lowered tray while it is still playable.
+		width = 1480.0
+	var padding := Vector2(34.0, 15.0) if prologue_captions else Vector2(30.0, 12.0)
+	caption_text.add_theme_font_size_override("font_size", Type.CAPTION_SIZE if prologue_captions else 27)
+	caption_panel.size.x = width
+	caption_text.size.x = width - padding.x * 2.0
+	caption_text.position = padding
+	caption_text.text = line
+	var duration := seconds if seconds > 0.0 else clampf(1.8 + line.split(" ", false).size() * 0.32, 3.0, 7.0)
+	var in_close_up: bool = scene != null and scene.get("mode") != &"roam"
+	# A framed detail keeps its own two lines of text at the bottom; a full-screen
+	# close shot and the open room leave the bottom of the screen to Kath.
+	var gauge_shot: Node = scene.get_node_or_null("MachineGaugeFocus") if scene != null else null
+	var equipment_shot: Node = scene.get_node_or_null("MachineObservation") if scene != null else null
+	var full_gauge: bool = (gauge_shot != null and gauge_shot.screen.visible) or (equipment_shot != null and equipment_shot.screen.visible)
+	var above_detail_text: bool = in_close_up and scene.get("mode") != &"observe" and not full_gauge and not (close_shot != null and close_shot.shot)
+	# The bar is only as tall as its text.
+	var text_height: float = maxi(1, caption_text.get_line_count()) * caption_text.get_line_height() + 6.0
+	caption_text.size.y = text_height
+	caption_panel.size.y = text_height + padding.y * 2.0
+	caption_bottom = 806.0 if above_detail_text else 916.0
+	_position_caption()
+	caption_started = Time.get_ticks_msec()
+	caption_deadline = caption_started + int(duration * 1000.0)
+	caption_panel.modulate.a = 0.0
+	caption_panel.visible = true
+
+
+func _position_caption() -> void:
+	# The notebook can open while a room caption is still playing. Its controls
+	# use the bottom edge, so keep the active caption above the open pages.
+	var room := get_parent()
+	var mode: StringName = room.get("mode")
+	var book_open: bool = mode == &"round_book" and room.get("round_book").page_kind != &"notice"
+	var left := (1672.0 - caption_panel.size.x) * 0.5
+	var top := caption_bottom - caption_panel.size.y
+	if book_open:
+		# Keep a second line of dialogue above the handwritten page title.
+		top = clampf(178.0 - caption_panel.size.y, 6.0, 74.0)
+	if mode == &"focus":
+		var detail := room.get_node_or_null("HallPropFocus")
+		if detail != null and detail.shot:
+			top = 916.0 - caption_panel.size.y
+	if prologue_captions:
+		match mode:
+			&"observation":
+				var machine := room.get_node_or_null("MachineObservation")
+				top = 916.0 - caption_panel.size.y if machine != null and machine.kind == &"route" else 74.0
+			&"bridge", &"console":
+				top = 74.0
+			&"window", &"road-look":
+				# Keep the castle silhouette and the observation controls in view.
+				top = 916.0 - caption_panel.size.y
+			&"sketch":
+				top = 6.0
+			&"journal", &"comparison", &"paper", &"incident-record":
+				top = 910.0 - caption_panel.size.y
+			&"chapter_end":
+				top = 878.0 - caption_panel.size.y
+		if mode == &"roam" and prompt.visible and Rect2(Vector2(left, top), caption_panel.size).intersects(prompt.get_global_rect()):
+			top = prompt.position.y - caption_panel.size.y - 8.0
+	caption_panel.position = Vector2(left, top)
+
+
+func hide_caption() -> void:
+	caption_panel.visible = false
+
+
 func show_dialogue(line: String, speaker_position: Vector2, beside_high_speaker: bool = false) -> void:
 	hide_modals()
+	hide_caption()
 	dialogue_text.text = line
 	var body_height := maxi(122, dialogue_text.get_line_count() * dialogue_text.get_line_height() + 12)
 	dialogue_text.size.y = body_height
@@ -786,20 +743,55 @@ func show_dialogue(line: String, speaker_position: Vector2, beside_high_speaker:
 	hide_prompt()
 
 
-func show_gauge_inspection(recorded: bool) -> void:
-	hide_modals()
-	if recorded:
-		gauge_instruction.text = "ENTER  CLOSE"
-		gauge_status.text = "The mark is in the notebook. The needle remains below the red sector."
-	else:
-		gauge_instruction.text = "ENTER  RECORD READING"
-		gauge_status.text = "Below the red sector. Compare it with the mark before writing."
-	gauge_inspection.visible = true
-	hide_prompt()
+func _build_chapter_journal(canvas: Control) -> void:
+	journal = Control.new()
+	journal.name = "Journal"
+	journal.size = Vector2(1672, 941)
+	journal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(journal)
+	_dim(journal)
+	_texture(journal, NOTEBOOK_TEXTURE, Rect2(240, 105, 1192, 795))
+	_label(journal, Rect2(380, 227, 430, 58), "EVENING ROUNDS", 33, INK)
+	journal_progress_scroll = ScrollContainer.new()
+	journal_progress_scroll.position = Vector2(383, 310)
+	journal_progress_scroll.size = Vector2(440, 390)
+	journal_progress_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	journal_progress_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bookmark := ColorRect.new()
+	bookmark.color = Color("468783")
+	bookmark.position = Vector2(834, 225)
+	bookmark.size = Vector2(12, 56)
+	bookmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	journal.add_child(bookmark)
+	journal.add_child(journal_progress_scroll)
+	journal_progress = _label(journal_progress_scroll, Rect2(0, 0, 418, 390), "0 / 3 inspected", 25, INK)
+	journal_progress.custom_minimum_size = Vector2(418, 390)
+	journal_progress.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_label(journal, Rect2(884, 220, 400, 48), "OBSERVATIONS", 30, INK)
+	journal_scroll = ScrollContainer.new()
+	journal_scroll.position = Vector2(879, 292)
+	journal_scroll.size = Vector2(414, 390)
+	journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	journal_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	journal.add_child(journal_scroll)
+	journal_entries = RichTextLabel.new()
+	journal_entries.fit_content = true
+	journal_entries.scroll_active = false
+	journal_entries.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	journal_entries.add_theme_font_size_override("normal_font_size", 25)
+	journal_entries.add_theme_color_override("default_color", INK)
+	journal_entries.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	journal_entries.custom_minimum_size.x = 390.0
+	journal_entries.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	journal_scroll.add_child(journal_entries)
+	_label(journal, Rect2(578, 700, 505, 40), "J / ESC   CLOSE  ·  ↑ / ↓ SCROLL  ·  ENTER PAGE", 18, INK)
+	journal.visible = false
 
 
 ## Rebuild the notes panel from PrologueState, the single source of truth.
 func show_journal() -> void:
+	if journal == null:
+		return
 	hide_modals()
 	var flags: Dictionary = story.flags
 	var entries: Array[Dictionary] = story.notes
@@ -810,6 +802,15 @@ func show_journal() -> void:
 	var room_compared := bool(flags.get("room_notebook_compared", false))
 	var incident_complete := bool(flags.get("incident_complete", false))
 	var room_prepared: bool = story.room_preparation_complete()
+	var room_status := "Compare the torn page"
+	if room_prepared:
+		room_status = "Notebook packed"
+	elif flags.get("dawn_reached", false):
+		room_status = "Morning · Pack the notebook"
+	elif flags.get("room_notes_tidied", false):
+		room_status = "Notes tidied · Rest until morning"
+	elif room_compared:
+		room_status = "Page matched · Tidy the notes"
 	var incident_active := bool(flags.get("machine_incident_active", false))
 	var service_gate_open := bool(flags.get("service_gate_open", false))
 	var service_road_end_reached := bool(flags.get("service_road_end_reached", false))
@@ -817,31 +818,23 @@ func show_journal() -> void:
 	var discovered: Dictionary = {}
 	for entry in entries:
 		discovered[entry["id"]] = true
-	var hall_count := 0
-	for note_id in story.HALL_NOTE_IDS:
-		if discovered.has(note_id):
-			hall_count += 1
-	var door_done: bool = bool(story.flags.get("hall_door_latched", false)) or discovered.has(&"archive-door")
-	var window_done: bool = bool(story.flags.get("hall_window_fixed", false)) or discovered.has(&"archive-door")
-	journal_progress.text = "HALL PATROL  %d / 3\n%s  Doors and windows (door %s · window %s)\n%s  Old clock\n%s  Duty keys\n%s  Round book filed\n\nMACHINE ROOM  %s\n\nUPPER STACKS  %d / 2\n%s  Leak caught\n%s  Page recovered\n\nKATH'S ROOM  %s\n\nMACHINE INCIDENT  %s" % [
-		hall_count,
-		"[x]" if discovered.has(&"archive-door") else "[ ]",
-		"set" if door_done else "loose",
-		"fixed" if window_done else "loose",
-		"[x]" if discovered.has(&"clock-housing") else "[ ]",
-		"[x]" if discovered.has(&"duty-keys") else "[ ]",
-		"[x]" if story.flags.get("hall_round_filed", false) or discovered.has(&"evening-round-filed") else "[ ]",
+	var checks: Array[bool] = story.hall_task_checks()
+	var rows := PackedStringArray()
+	for i in checks.size():
+		rows.append(("[x] " if checks[i] else "[ ] ") + story.ROUND_NAMES[i])
+	journal_progress.text = "EVENING ROUNDS  %d / 3\n%s\n\nMACHINE ROOM  %s\n\nUPPER STACKS  %d / 2\n%s  Leak caught\n%s  Page recovered\n\nKATH'S ROOM  %s\n\nMACHINE INCIDENT  %s" % [
+		checks.count(true), "\n".join(rows),
 		"1 / 1  Reading recorded" if machine_recorded else "0 / 1  Reading pending",
 		int(leak_contained) + int(page_collected),
 		"[x]" if leak_contained else "[ ]",
 		"[x]" if page_collected else "[ ]",
-		"Prepared to leave" if room_prepared else ("Page matched" if room_compared else "Compare the torn page"),
+		room_status,
 		"Recorded" if incident_complete else ("In progress" if incident_active else ("Alarm pending" if room_compared else "Not yet"))
 	]
-	if hall_complete and hall_count == 3:
-		journal_progress.text = journal_progress.text.replace("HALL PATROL  3 / 3", "HALL PATROL  3 / 3  COMPLETE")
-	if story.flags.get("hall_round_filed", false):
-		journal_progress.text = journal_progress.text.replace("[x]  Round book filed\n\nMACHINE ROOM", "[x]  Round book filed\nCURRENT TASK PAGE  Blank\nARCHIVE  Checked round available in the book\n\nMACHINE ROOM")
+	if not story.hall_checklist_discovered():
+		journal_progress.text = "Evening notebook\nOpen your notebook to find tonight's page."
+	if hall_complete:
+		journal_progress.text = journal_progress.text.replace("EVENING ROUNDS  3 / 3", "EVENING ROUNDS  3 / 3  COMPLETE")
 	var weather_label := "Storm approaching"
 	match story.weather_phase():
 		&"rain":
@@ -903,10 +896,18 @@ func show_journal() -> void:
 	var progress_height: float = maxf(390.0, float(progress_lines) * 37.0 + 24.0)
 	journal_progress.custom_minimum_size.y = progress_height
 	journal_progress.size.y = progress_height
-	var lines := PackedStringArray()
-	for entry in entries:
-		lines.append("• %s\n%s" % [entry["title"], entry["body"]])
-	journal_entries.text = "\n\n".join(lines) if not lines.is_empty() else settings.control_text("Nothing recorded yet.\n\nLook around the hall and press E to examine an object.")
+	journal_entries.clear()
+	if entries.is_empty():
+		journal_entries.add_text(settings.control_text("Nothing recorded yet.\n\nLook around the hall and press E to examine an object."))
+	for index in entries.size():
+		var entry: Dictionary = entries[index]
+		if index > 0:
+			journal_entries.add_text("\n\n")
+		journal_entries.add_text("• %s\n" % entry["title"])
+		if entry["id"] == &"old-plaque":
+			journal_entries.add_image(ARCHIVE_SKETCH, 280, 71)
+			journal_entries.add_text("\n")
+		journal_entries.add_text(entry["body"])
 	journal_scroll.scroll_vertical = 0
 	journal_progress_scroll.scroll_vertical = 0
 	journal.visible = true
@@ -917,12 +918,6 @@ func show_torn_page(from_journal: bool) -> void:
 	hide_modals()
 	torn_page_instruction.text = "ESC  BACK TO NOTES" if from_journal else "ENTER  KEEP PAGE     ·     ESC  CLOSE"
 	torn_page.visible = true
-	hide_prompt()
-
-
-func show_notebook_comparison() -> void:
-	hide_modals()
-	notebook_comparison.visible = true
 	hide_prompt()
 
 
@@ -1036,45 +1031,16 @@ func update_shaft_rigging(step: int) -> void:
 			shaft_rigging_status.text = "3 / 3  Seat the free end in the top anchor and secure the winch."
 
 
-func show_emergency_console(valve_two_open: bool, valve_four_open: bool, drive_stopped: bool, selected_lever: int) -> void:
-	hide_modals()
-	update_emergency_console(valve_two_open, valve_four_open, drive_stopped, selected_lever)
-	emergency_console.visible = true
-	hide_prompt()
-
-
-func update_emergency_console(valve_two_open: bool, valve_four_open: bool, drive_stopped: bool, selected_lever: int) -> void:
-	var selected_name := "LEVER 2 · RETURN" if selected_lever == 2 else "LEVER 4 · ARCHIVE ISOLATION"
-	emergency_selection.text = "‹  %s  ›" % selected_name
-	emergency_status.text = "Lever 2: %s     ·     Lever 4: %s     ·     Drive: %s" % [
-		"open" if valve_two_open else "pending",
-		"isolated" if valve_four_open else "pending",
-		"stopped" if drive_stopped else "running"
-	]
-
-
-func play_castle_tilt() -> void:
-	hide_modals()
-	castle_rotation.visible = true
-	var pivot := castle_rotation.get_node("CastleWingPivot") as Node2D
-	var state: Node = story
-	var start_angle: float = state.castle_pose_angle_radians(&"upright")
-	var target_angle: float = state.castle_pose_angle_radians(&"tilted")
-	pivot.rotation = start_angle
-	var rotation_tween := create_tween()
-	rotation_tween.tween_property(pivot, "rotation", target_angle, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await rotation_tween.finished
-	await get_tree().create_timer(0.35).timeout
-	castle_rotation.visible = false
-
-
 func scroll_journal(direction: int) -> void:
+	if journal == null:
+		return
 	journal_scroll.scroll_vertical = maxi(0, journal_scroll.scroll_vertical + direction * 72)
 	journal_progress_scroll.scroll_vertical = maxi(0, journal_progress_scroll.scroll_vertical + direction * 72)
 
 
 func show_pause() -> void:
 	hide_modals()
+	hide_caption()
 	pause_save_error.visible = false
 	pause_menu.visible = true
 	hide_prompt()
@@ -1104,17 +1070,14 @@ func show_chapter1_end() -> void:
 
 func hide_modals() -> void:
 	dialogue.visible = false
-	gauge_inspection.visible = false
-	journal.visible = false
+	if journal != null:
+		journal.visible = false
 	torn_page.visible = false
-	notebook_comparison.visible = false
 	chapter1_notebook.visible = false
 	shaft_winch.visible = false
 	shaft_load_check.visible = false
 	shaft_rigging.visible = false
 	engine_panel.visible = false
-	emergency_console.visible = false
-	castle_rotation.visible = false
 	chapter_end.visible = false
 	chapter1_end.visible = false
 	pause_menu.visible = false
@@ -1184,6 +1147,8 @@ func _label(parent: Control, rect: Rect2, value: String, font_size: int, color: 
 	result.size = rect.size
 	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	result.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if prologue_captions:
+		result.add_theme_font_override("font", Type.CONTROLS)
 	result.add_theme_font_size_override("font_size", font_size)
 	result.add_theme_color_override("font_color", color)
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
